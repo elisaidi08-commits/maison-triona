@@ -1,4 +1,4 @@
-# Préparation du lot F (mesure, QA, ouverture) — état au 20/11/2026
+# Préparation du lot F (mesure, QA, ouverture) — état au 20/11/2026 (5.3 mise à jour le 01/12/2026)
 
 > **Pour** : Sady (et la liste des éléments à demander à Cat, au juriste et au relecteur anglais).
 > **Lot F** (`docs/plan-implementation.md` §2 ter) : 5.2 mesure et Search Console, 5.3 accessibilité et performance, 5.4 tests utilisateurs, 5.5 checklist et mise en production, `check:content` vert, DPA, médias validés par Cat. Ouverture **pas avant l'inscription de la société** (janvier 2027, D38).
@@ -36,7 +36,7 @@
 | 4. Contenu et langues | `check:i18n` vert (parité des clés) | §1 de ce document ; **Cat** : lien « Situation urgente » oui ou non (3.7) |
 | 5. Légal | Mention IA au pied de page (texte en attente du juriste) | **Cat et juriste** : pages légales par pays, politique ; **Sady** : DPA signés au nom de la société (Vercel, Scaleway, Upstash, Plausible, seven ; messagerie `[À DÉFINIR]`) |
 | 6. Mesure | Aucun cookie, aucun script tiers (`check:third-party`) | **Claude** : story 5.2 (ci-dessous) ; **Sady** : compte Plausible UE |
-| 7. Qualité | 404, 500, favicon, image de partage FR/EN ; axe 0 violation ; Lighthouse accessibilité 100, performance 96 à 100 | **Claude** : fin de la 5.3 automatisée (LCP mobile 2,0 à 2,8 s à améliorer) ; **Sady** : VoiceOver, NVDA, mobile réel ; **Sady et Cat** : tests utilisateurs (5.4) ; **Cat** : médias encore « à valider » (`docs/assets-manifest.md` : 5 validés, 4 en attente) |
+| 7. Qualité | 404, 500, favicon, image de partage FR/EN ; axe 0 violation ; Lighthouse accessibilité 100 et CLS 0 sur 50 pages, performance 99 à 100, INP ≤ 64 ms (5.3 automatisée faite le 01/12/2026) | **Sady** : arbitrer le budget JavaScript et le LCP des pages à image (2,1 à 2,3 s en mobile, `docs/a11y-report.md` n° 9) et la meta description des pages à jeton (n° 10) ; **Sady** : VoiceOver, NVDA, mobile réel ; **Sady et Cat** : tests utilisateurs (5.4) ; **Cat** : médias encore « à valider » (`docs/assets-manifest.md` : 5 validés, 4 en attente) |
 | 8. Exploitation | — | **Sady** : surveillance de disponibilité, sauvegardes Scaleway et **restauration testée**, personne de garde, procédure en cas de fuite (`docs/rgpd/procedures.md`) |
 | 9. Lancement en douceur | — | **Sady et Cat** : cercle restreint (date, liste, canal de retour), puis ouverture générale |
 
@@ -45,7 +45,7 @@
 | Story | État | Peut commencer ? |
 |---|---|---|
 | **5.2 Mesure et Search Console** | Rien de codé | **Oui, maintenant**, désactivée sans variable : Plausible servi par notre domaine (réécriture), événements `Entrée`, `Langue`, `Partage` sans identifiant, pages vues sans paramètres, **`/*/contact/appel/*` jamais compté** (le jeton partirait sinon), modèle de rapport mensuel. Le compte Plausible et Search Console attendent le domaine (Sady). |
-| **5.3 Accessibilité et performance** | Pré-passe faite (PR n° 80) ; texte agrandi corrigé le 20/11/2026 (coupure sans tiret, D73) | Les parties automatisées, oui ; VoiceOver, NVDA et mobile réel : Sady |
+| **5.3 Accessibilité et performance** | Pré-passe faite (PR n° 80) ; texte agrandi corrigé le 20/11/2026 (coupure sans tiret, D73) ; **partie automatisée terminée le 01/12/2026** (`docs/a11y-report.md` §0 quater : Lighthouse sur 50 pages, INP ≤ 64 ms, clavier page par page, pages à jeton avec base, reflux, zoom, mouvement réduit, pause). Deux arbitrages pour Sady : budget JavaScript et LCP des pages à image (constat n° 9), meta description des pages à jeton (n° 10) | VoiceOver, NVDA, mobile réel et page 500 en préproduction : Sady |
 | **5.4 Tests utilisateurs** | Protocole écrit (`docs/usability-protocol.md`) | Quand les textes français sont validés par Cat : 5 participants (2 seniors, 2 enfants adultes aidants, 1 utilisateur de lecteur d'écran), sur la préproduction, seuils fixés avant |
 | **5.5 Checklist et mise en production** | 0 / 45 | Après la société inscrite, les DPA et `check:content` vert |
 
