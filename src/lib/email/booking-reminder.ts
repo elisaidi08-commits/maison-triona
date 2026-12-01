@@ -45,7 +45,7 @@ export function renderBookingReminder(input: {
           ? [
               'Pour déplacer ou annuler cet appel, il vous suffit de nous écrire depuis la page Contact de notre site.',
             ]
-          : ['Pour déplacer ou annuler cet appel :', input.manageUrl]),
+          : ['', `Pour déplacer ou annuler cet appel${NBSP}:`, input.manageUrl]),
         '',
         'À demain,',
         'Maison Triona',
@@ -63,7 +63,7 @@ export function renderBookingReminder(input: {
         ? [
             'To rearrange or cancel this call, simply write to us from the Contact page of our website.',
           ]
-        : ['To rearrange or cancel this call:', input.manageUrl]),
+        : ['', 'To rearrange or cancel this call:', input.manageUrl]),
       '',
       'Speak to you tomorrow,',
       'Maison Triona',

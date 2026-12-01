@@ -2,7 +2,7 @@
 // annulation (par la personne ou par la maison). Ils ne disent ni le service ni rien de la demande :
 // la date, l'heure (Bruxelles), le lien de gestion (déplacer, annuler) quand il existe ; l'invitation
 // d'agenda est jointe par l'envoi (`booking-invitation.ts`). Sujets neutres (TEM garde le sujet).
-// [BROUILLON] Textes à relire par i18n-copy-editor et à valider par Cat (check:content bloque la
+// [BROUILLON] Textes relus par i18n-copy-editor (01/12/2026), à valider par Cat (check:content bloque la
 // production tant que la balise reste). Imports relatifs seulement : testé par node --test.
 import { libelleHeure, libelleJour, type Langue } from '../booking/display.ts'
 import { zonedParts } from '../booking/zoned-time.ts'
@@ -54,17 +54,19 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
     switch (kind) {
       case 'confirmation':
         return {
-          subject: '[BROUILLON] Votre appel est convenu · Maison Triona',
+          subject: '[BROUILLON] Votre appel est confirmé · Maison Triona',
           text: [
             'Bonjour,',
             '',
-            `Nous vous appelons ${jour} à ${heure} (heure de Bruxelles). L’invitation est jointe à ce message.`,
+            `Nous vous appelons ${jour} à ${heure} (heure de Bruxelles). L’invitation pour votre agenda est jointe à ce message.`,
             '',
-            'Pour déplacer ou annuler cet appel :',
+            `Pour déplacer ou annuler cet appel${NBSP}:`,
             lien(input.manageUrl),
             '',
-            'Ce lien vous est personnel ; il reste valable jusqu’à la fin de l’appel.',
-            ...signature,
+            `Ce lien vous est personnel${NBSP}; il reste valable jusqu’à la fin de l’appel.`,
+            '',
+            'Au plaisir de vous parler,',
+            'Maison Triona',
           ].join('\n'),
         }
       case 'moved':
@@ -73,9 +75,9 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
           text: [
             'Bonjour,',
             '',
-            `Votre appel est désormais prévu ${jour} à ${heure} (heure de Bruxelles). L’invitation jointe remplace la précédente.`,
+            `Votre appel est désormais prévu ${jour} à ${heure} (heure de Bruxelles). L’invitation jointe remplace la précédente dans votre agenda.`,
             '',
-            'Pour le déplacer à nouveau ou l’annuler :',
+            `Pour le déplacer à nouveau ou l’annuler${NBSP}:`,
             lien(input.manageUrl),
             ...signature,
           ].join('\n'),
@@ -86,9 +88,9 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
           text: [
             'Bonjour,',
             '',
-            `Votre appel du ${jour} à ${heure} est bien annulé. L’invitation jointe le retire de votre agenda.`,
+            `Votre appel du ${jour} à ${heure} est bien annulé. Le fichier joint permet de le retirer de votre agenda.`,
             '',
-            'Nous restons à votre disposition, quand vous le souhaiterez.',
+            'Vous pouvez nous écrire à tout moment pour convenir d’un autre appel.',
             ...signature,
           ].join('\n'),
         }
@@ -98,9 +100,9 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
           text: [
             'Bonjour,',
             '',
-            `Nous sommes au regret de devoir annuler notre appel du ${jour} à ${heure}. L’invitation jointe le retire de votre agenda.`,
+            `Nous sommes au regret de devoir annuler notre appel du ${jour} à ${heure}. Le fichier joint permet de le retirer de votre agenda.`,
             '',
-            'Pour convenir d’un autre moment :',
+            `Pour convenir d’un autre moment${NBSP}:`,
             lien(input.newCallUrl),
             '',
             'Avec nos excuses,',
@@ -114,17 +116,19 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
   switch (kind) {
     case 'confirmation':
       return {
-        subject: '[BROUILLON] Your call is arranged · Maison Triona',
+        subject: '[BROUILLON] Your call is confirmed · Maison Triona',
         text: [
           'Hello,',
           '',
-          `We will call you on ${jour} at ${heure} (Brussels time). The invitation is attached.`,
+          `We will call you on ${jour} at ${heure} (Brussels time). A calendar invitation is attached.`,
           '',
           'To rearrange or cancel this call:',
           lien(input.manageUrl),
           '',
           'This link is personal to you and remains valid until the end of the call.',
-          ...signature,
+          '',
+          'We look forward to speaking with you,',
+          'Maison Triona',
         ].join('\n'),
       }
     case 'moved':
@@ -133,7 +137,7 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
         text: [
           'Hello,',
           '',
-          `Your call is now arranged for ${jour} at ${heure} (Brussels time). The attached invitation replaces the previous one.`,
+          `Your call is now arranged for ${jour} at ${heure} (Brussels time). The attached invitation replaces the previous one in your calendar.`,
           '',
           'To rearrange it again or cancel it:',
           lien(input.manageUrl),
@@ -142,23 +146,23 @@ export function renderBookingMessage(input: BookingMessageInput): RenderedEmail 
       }
     case 'cancelled_by_guest':
       return {
-        subject: '[BROUILLON] Your call is cancelled · Maison Triona',
+        subject: '[BROUILLON] Your call has been cancelled · Maison Triona',
         text: [
           'Hello,',
           '',
-          `Your call on ${jour} at ${heure} has been cancelled. The attached invitation removes it from your calendar.`,
+          `Your call on ${jour} at ${heure} has been cancelled. The attached file lets you remove it from your calendar.`,
           '',
-          'We remain at your disposal whenever you wish.',
+          'You are welcome to write to us at any time to arrange another call.',
           ...signature,
         ].join('\n'),
       }
     case 'cancelled_by_house':
       return {
-        subject: '[BROUILLON] Your call is cancelled · Maison Triona',
+        subject: '[BROUILLON] Your call has been cancelled · Maison Triona',
         text: [
           'Hello,',
           '',
-          `We regret that we have to cancel our call on ${jour} at ${heure}. The attached invitation removes it from your calendar.`,
+          `We are sorry to have to cancel our call on ${jour} at ${heure}. The attached file lets you remove it from your calendar.`,
           '',
           'To arrange another time:',
           lien(input.newCallUrl),
