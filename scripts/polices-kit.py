@@ -1,13 +1,13 @@
-"""Polices du site. Prototype D76 : Plus Jakarta Sans pour les titres (graisses 400 à 500, comme la
-maquette Figma) et Inter pour le texte (400 à 600, taille optique fixée à 14, la version « texte »). Kit précédent (D43, D50), gardé pour revenir en arrière :
-Cormorant Garamond (300 à 400) et EB Garamond (400 à 500). Polices variables réduites à leur plage de graisses, sous-ensemble latin du
+"""Polices du site. D79 : Inter seule, titres compris (graisses 400 à 600, axe de taille optique gardé
+de 14 à 32 : le navigateur prend le dessin « texte » pour le corps et le dessin « Display » pour les
+titres). Kits précédents, gardés dans src/fonts/ pour revenir en arrière : Plus Jakarta Sans 400 à 500
+avec Inter à taille optique fixée à 14 (D76), Cormorant Garamond 300 à 400 et EB Garamond 400 à 500 (D43, D50). Polices variables réduites à leur plage de graisses, sous-ensemble latin du
 français, en woff2 : deux fichiers préchargés pour un budget de 80 ko (docs/architecture.md).
 
 Prérequis (outil de développement, hors du site) :
   python3 -m venv .venv-kit && .venv-kit/bin/pip install fonttools brotli
-  Polices (licence OFL) dans <polices>/ : PlusJakartaSans.ttf (fichier [wght]) et Inter.ttf (fichier
-  [opsz,wght]) de https://github.com/google/fonts/tree/main/ofl/plusjakartasans et .../ofl/inter (kit précédent :
-  CormorantGaramond.ttf et EBGaramond.ttf, .../ofl/cormorantgaramond et .../ofl/ebgaramond).
+  Police (licence OFL) dans <polices>/ : Inter.ttf (fichier Inter[opsz,wght].ttf de
+  https://github.com/google/fonts/tree/main/ofl/inter).
 Usage :
   .venv-kit/bin/python -I scripts/polices-kit.py <polices> src/fonts
 """
@@ -32,9 +32,8 @@ UNICODES = [
 ]
 
 JOBS = [
-    ('PlusJakartaSans.ttf', {'wght': (400, 500)}, 'plus-jakarta-sans.woff2'),
-    # Inter : taille optique fixée à 14 (dessin « texte ») : 24 ko au lieu de 36 avec l'axe entier.
-    ('Inter.ttf', {'wght': (400, 600), 'opsz': 14}, 'inter.woff2'),
+    # Inter : axe de taille optique gardé (14 à 32), un seul fichier pour le texte et les titres.
+    ('Inter.ttf', {'wght': (400, 600), 'opsz': (14, 32)}, 'inter.woff2'),
 ]
 
 for source, axes, target in JOBS:

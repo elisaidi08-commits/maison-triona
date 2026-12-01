@@ -56,7 +56,8 @@ test('le nom garde ses capitales, signé du « K. » de 48 px', async ({ page })
 // 768 px (navigation repliée). Le desktop prend 19 px : « Revenir en haut » est désormais une cible de
 // 48 px sur la ligne de la mention IA, au lieu d'une touche logée à côté de la phrase. Avec Inter et
 // Plus Jakarta Sans (D76) : 791, 803 et 778 px ; à 390 px, la mention IA tient sur deux lignes (Inter
-// est plus large que le Garamond), toujours seule sous la barre légale.
+// est plus large que le Garamond), toujours seule sous la barre légale. Inter seule (D79) : 791, 761
+// et 778 px.
 for (const [width, height, max, lignesIa] of [
   [1440, 900, 820, 1],
   [834, 1112, 820, 1],

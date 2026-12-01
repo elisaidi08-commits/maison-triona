@@ -25,9 +25,9 @@ Source complète : `docs/design-tokens.md` et `docs/art-direction.md`. En cas d'
 ## Typographie
 | Classe | Usage | Famille |
 |---|---|---|
-| `text-display-xl` | Titre du hero (72 px desktop → 40 px mobile) | Plus Jakarta Sans Medium |
-| `text-display-l` | Titre de page (56 → 34 px) | Plus Jakarta Sans Medium |
-| `text-title-h2` | Titre de section (44 → 30 px) | Plus Jakarta Sans Medium |
+| `text-display-xl` | Titre du hero (72 px desktop → 40 px mobile) | Inter Regular (D79) |
+| `text-display-l` | Titre de page (56 → 34 px) | Inter Regular |
+| `text-title-h2` | Titre de section (44 → 30 px) | Inter Regular |
 | `text-title-h3` | Titre de ligne (services, 24 → 20 px) | Inter Medium |
 | `text-body-l` / `text-body` / `text-body-s` | Textes (20 → 18 px ; 18 px ; 18 px) | Inter Regular |
 | `text-label` | Label capitales, +0,12 em, 13 px | Inter Medium |

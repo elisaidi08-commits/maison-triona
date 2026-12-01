@@ -14,7 +14,7 @@ import { lireConfigMesure } from '@/lib/mesure/plausible'
 import { openGraphBase } from '@/lib/seo'
 import { indexable, siteUrl } from '@/lib/site'
 import { routing, type Locale } from '@/i18n/routing'
-import { fontDisplay, fontText } from '@/styles/fonts'
+import { fontText } from '@/styles/fonts'
 import '@/styles/tokens.css'
 
 // Layout racine par langue (/fr, /en). La langue vient du segment [locale] via next/root-params.
@@ -58,11 +58,7 @@ export default async function LocaleLayout({ children }: { children: ReactNode }
   // d'une nouvelle page. Sans lui, la remontée s'animait et s'arrêtait à 80 px, en-tête caché
   // (Next.js 16, guide de migration, « scroll-behavior »).
   return (
-    <html
-      lang={locale}
-      data-scroll-behavior="smooth"
-      className={`${fontDisplay.variable} ${fontText.variable}`}
-    >
+    <html lang={locale} data-scroll-behavior="smooth" className={fontText.variable}>
       <body>
         <SkipLink label={t('label')} />
         <Header locale={locale} />
