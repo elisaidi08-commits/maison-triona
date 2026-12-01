@@ -550,7 +550,10 @@
           "By email: a confirmation, then a message if the call is rearranged or cancelled, by you or by the house, and a reminder the day before at 5 pm (Brussels time), if the call was arranged before then. These emails give the day and time of the call and, while it is still to come, its management link. The confirmation, rearrangement and cancellation emails include an invitation for your calendar, which carries your email address. Our email provider keeps your address and the subject line of each message for as long as our sending domain is active.",
           "By text message, only if you tick the box provided, which is not ticked in advance: a confirmation straight away, then a reminder two hours before the call. Each text message gives only the name of the house, the time of the call and, in the confirmation, its day; it never contains a link, and refers you to our email to rearrange or cancel. Our text message provider, seven, receives your number and this text."
         ],
-        "after": ["Our emails and text messages never say which service you are interested in."]
+        "after": [
+          "Our emails and text messages never say which service you are interested in.",
+          "The house notes the time of the call in its own calendar, without your name or contact details."
+        ]
       },
       {
         "id": "protection",
