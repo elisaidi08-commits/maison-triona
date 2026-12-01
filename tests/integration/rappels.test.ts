@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import sodium from 'libsodium-wrappers-sumo'
 import pg from 'pg'
 
-import { bookSlot, createBookingLink } from '../../src/lib/booking/bookings.ts'
+import { bookSlot, createBookingLink, requestAccessLink } from '../../src/lib/booking/bookings.ts'
 import {
   openBookingContact,
   openLinkEmail,
@@ -14,7 +14,7 @@ import {
   sealLinkEmail,
 } from '../../src/lib/booking/contact.ts'
 import { planReminders } from '../../src/lib/booking/reminders.ts'
-import { deriveManageToken, generateToken } from '../../src/lib/booking/tokens.ts'
+import { deriveManageToken, generateToken, hashToken } from '../../src/lib/booking/tokens.ts'
 import {
   addDays,
   isoWeekday,
@@ -188,6 +188,33 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     // Un lien inconnu : rien.
     const { rows: vide } = await envoi.query('SELECT * FROM link_email_kms($1)', [
       generateToken().hash,
+    ])
+    assert.equal(vide.length, 0)
+  })
+
+  it('la demande de lien (3.9) garde l’adresse chiffrée, liée au lien', async () => {
+    const tokenId = randomUUID()
+    const emailKms = await sealLinkEmail(cle, tokenId, CONTACT.email)
+    const lien = await requestAccessLink(site, {
+      emailHmac: Buffer.alloc(32, 7),
+      outboxId: randomUUID(),
+      now: new Date(),
+      tokenId,
+      emailKms,
+    })
+    const { rows } = await envoi.query('SELECT id, email_kms FROM link_email_kms($1)', [
+      hashToken(lien.token),
+    ])
+    assert.equal(rows[0].id, tokenId)
+    assert.equal(await openLinkEmail(cle, tokenId, rows[0].email_kms), CONTACT.email)
+    // Sans clé serveur : le lien existe, sans adresse gardée.
+    const sansCle = await requestAccessLink(site, {
+      emailHmac: Buffer.alloc(32, 8),
+      outboxId: randomUUID(),
+      now: new Date(),
+    })
+    const { rows: vide } = await envoi.query('SELECT * FROM link_email_kms($1)', [
+      hashToken(sansCle.token),
     ])
     assert.equal(vide.length, 0)
   })

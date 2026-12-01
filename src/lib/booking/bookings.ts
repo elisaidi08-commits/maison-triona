@@ -133,12 +133,20 @@ export interface IssuedLink {
  */
 export async function issueAccessToken(
   client: PoolClient,
-  options: { emailHmac: Uint8Array | null; now: Date },
+  options: {
+    emailHmac: Uint8Array | null
+    now: Date
+    /** Story 3.12 : identifiant du lien, tiré par l'appelant (le chiffrement de `emailKms` y est lié). */
+    tokenId?: string
+    /** Adresse chiffrée par la clé serveur (`sealLinkEmail`), ou nulle : aucun rappel. */
+    emailKms?: string | null
+  },
 ): Promise<IssuedLink> {
   const { emailHmac, now } = options
   const expiresAt = accessTokenExpiry(now)
   const { token, hash } = generateToken()
-  const id = randomUUID()
+  const id = options.tokenId ?? randomUUID()
+  const emailKms = options.emailKms ?? null
   if (emailHmac) {
     if (emailHmac.length !== 32) throw new RangeError('Empreinte d’adresse invalide')
     await client.query(
@@ -152,10 +160,11 @@ export async function issueAccessToken(
     // Sans RETURNING : depuis la story 3.11, le site public ne lit aucune colonne des jetons.
     // L'échéance rendue est celle de l'heure de l'application (à quelques millisecondes près de
     // celle de la base, qui fait foi).
+    // `email_kms` (3.12) : l'adresse chiffrée, écrite ici et jamais relue par le site public.
     await client.query(
-      `INSERT INTO booking_tokens (id, token_hash, email_hmac, expires_at)
-       VALUES ($1, $2, $3, now() + make_interval(hours => $4))`,
-      [id, hash, emailHmac, ACCESS_TOKEN_TTL_HOURS],
+      `INSERT INTO booking_tokens (id, token_hash, email_hmac, expires_at, email_kms)
+       VALUES ($1, $2, $3, now() + make_interval(hours => $4), $5)`,
+      [id, hash, emailHmac, ACCESS_TOKEN_TTL_HOURS, emailKms],
     )
     return { token, expiresAt }
   }
@@ -195,7 +204,13 @@ export async function createBookingLink(pool: Pool, actor: string, now: Date): P
  */
 export async function requestAccessLink(
   pool: Pool,
-  input: { emailHmac: Uint8Array; outboxId: string; now: Date },
+  input: {
+    emailHmac: Uint8Array
+    outboxId: string
+    now: Date
+    tokenId?: string
+    emailKms?: string | null
+  },
 ): Promise<IssuedLink> {
   assertValidDate(input.now, 'Date de la demande')
   if (!(input.emailHmac instanceof Uint8Array) || input.emailHmac.length !== 32) {
@@ -206,6 +221,8 @@ export async function requestAccessLink(
       const issued = await issueAccessToken(client, {
         emailHmac: input.emailHmac,
         now: input.now,
+        tokenId: input.tokenId,
+        emailKms: input.emailKms,
       })
       await enqueueAccessLink(client, input.outboxId)
       return issued

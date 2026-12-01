@@ -6,11 +6,13 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { localizedPath } from '@/i18n/pathnames'
+import { sealLinkEmail } from '@/lib/booking/contact'
 import { requestAccessLink, type IssuedLink } from '@/lib/booking/bookings'
 import { cleDebitAdresse, empreinteAdresse, secretEmpreinteAdresse } from '@/lib/booking/email-hmac'
 import type { EtatLien } from '@/lib/booking/link-form'
 import { getPool } from '@/lib/db/pool'
 import { emailConfigFromEnv, type EmailConfig } from '@/lib/email/config'
+import { serverKeyFromEnv } from '@/lib/kms/server'
 import { createOutboxDeps } from '@/lib/outbox/deps'
 import { CAP_ALERT_TTL_SECONDS, capAlertKey, scheduleCapAlert } from '@/lib/outbox/notify-request'
 import { sendAccessLinkNow, sendNow, type AccessLinkContent } from '@/lib/outbox/process'
@@ -91,6 +93,7 @@ type Statut =
   | 'alert:link-cap-sent'
   | 'failed:link-cap-alert'
   | 'issued'
+  | 'kms:failed'
 
 function journaliser(statut: Statut) {
   console.info(`[lien] ${statut}`)
@@ -169,12 +172,27 @@ function planifierLien(
   try {
     after(async () => {
       const outboxId = randomUUID()
+      // Story 3.12 : l'adresse gardée chiffrée par la clé serveur, le temps de réserver (rappels).
+      // Chiffrée avant la transaction (aucun appel réseau dedans) ; une panne du Key Manager ne
+      // bloque pas le lien : il n'y aura simplement pas de rappel (`kms:failed`, sans valeur).
+      const tokenId = randomUUID()
+      let emailKms: string | null = null
+      const cle = serverKeyFromEnv(process.env)
+      if (cle !== null) {
+        try {
+          emailKms = await sealLinkEmail(cle, tokenId, email)
+        } catch {
+          journaliser('kms:failed')
+        }
+      }
       let lien: IssuedLink
       try {
         lien = await requestAccessLink(getPool(), {
           emailHmac: empreinteAdresse(email, secretAdresse),
           outboxId,
           now: new Date(),
+          tokenId,
+          emailKms,
         })
       } catch {
         // Jamais l'erreur elle-même : un statut seulement. Rien n'est écrit (transaction annulée).
