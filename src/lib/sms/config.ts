@@ -39,3 +39,14 @@ export function readSmsConfig(env: Record<string, string | undefined>): SmsConfi
   }
   return { apiKey, sender }
 }
+
+// Options de la 3.13 (D84) : numéro de Cat pour le SMS « nouvel appel », au format international
+// (E.164). Absent : aucun SMS à Cat. Invalide : erreur franche (lue par la tâche d'envoi).
+const E164 = /^\+[1-9]\d{6,14}$/
+
+export function readCatSmsTo(env: Record<string, string | undefined>): string | null {
+  const value = env.CAT_SMS_TO?.trim()
+  if (!value) return null
+  if (!E164.test(value)) throw new Error('Valeur invalide : CAT_SMS_TO (format +32470000000)')
+  return value
+}

@@ -9,7 +9,18 @@ import type { EmailConfig } from '../../src/lib/email/config.ts'
 import type { EmailTransport, OutgoingEmail } from '../../src/lib/email/tem.ts'
 import { createMemoryKey } from '../../src/lib/kms/memory.ts'
 import type { ServerKey } from '../../src/lib/kms/scaleway.ts'
-import { sendItem, type OutboxDeps, type OutboxLogStatus } from '../../src/lib/outbox/process.ts'
+import {
+  runOutbox,
+  sendItem,
+  type OutboxDeps,
+  type OutboxLogStatus,
+} from '../../src/lib/outbox/process.ts'
+import {
+  addDays,
+  isoWeekday,
+  zonedParts,
+  zonedTimeToUtc,
+} from '../../src/lib/booking/zoned-time.ts'
 import { claimOne, listAccepted } from '../../src/lib/outbox/repository.ts'
 import type { OutgoingSms, SmsSendResult, SmsTransport } from '../../src/lib/sms/seven.ts'
 import { applyRoles, envoiPool, insererHorsGardes, resetDatabase, testPool } from './helpers.ts'
@@ -46,7 +57,14 @@ interface Banc {
 }
 
 function banc(
-  options: { smsResult?: SmsSendResult; sansSms?: boolean; cle?: ServerKey | null } = {},
+  options: {
+    smsResult?: SmsSendResult
+    sansSms?: boolean
+    cle?: ServerKey | null
+    catSmsTo?: string | null
+    recap?: boolean
+    now?: () => Date
+  } = {},
 ): Banc {
   const mails: OutgoingEmail[] = []
   const sms: OutgoingSms[] = []
@@ -76,6 +94,9 @@ function banc(
       log: (status, id) => logs.push([status, id]),
       serverKey: options.cle === undefined ? cle : options.cle,
       sms: options.sansSms ? null : { transport: smsTransport, sender: 'Triona' },
+      catSmsTo: options.catSmsTo === undefined ? '+32499000000' : options.catSmsTo,
+      recapEnabled: options.recap ?? false,
+      ...(options.now ? { now: options.now } : {}),
     },
     mails,
     sms,
@@ -89,10 +110,11 @@ async function poserAppel(
     sequence?: number
     contact?: BookingContact | null
     dansMinutes?: number
+    debut?: Date
   } = {},
 ): Promise<{ id: string; debut: Date }> {
   const id = randomUUID()
-  const debut = new Date(Date.now() + (options.dansMinutes ?? 24 * 60) * MINUTE)
+  const debut = options.debut ?? new Date(Date.now() + (options.dansMinutes ?? 24 * 60) * MINUTE)
   const fin = new Date(debut.getTime() + 30 * MINUTE)
   const contact = options.contact === undefined ? CONTACT : options.contact
   const contactKms = contact === null ? null : await sealBookingContact(cle, id, contact)
@@ -272,6 +294,63 @@ describe('envoi des messages d’un appel (3.12)', () => {
       'cancelled',
     )
     assert.equal(b.mails.length, 0)
+  })
+
+  it('Cat (3.13) : nouvel appel, son invitation, le lien du coffre, aucune donnée de la personne', async () => {
+    const b = banc()
+    const appel = await poserAppel({ contact: { ...CONTACT, manageToken: 'b'.repeat(43) } })
+    const { issue } = await envoyer(b, 'cat_call_email', appel.id)
+    assert.equal(issue, 'accepted')
+    const mail = b.mails[0]!
+    assert.equal(mail.to, CONFIG.notifyTo)
+    assert.match(mail.subject, /^Nouvel appel · Maison Triona$/)
+    assert.ok(mail.text.includes(`https://maisontriona.test/coffre/appels/${appel.id}`))
+    const ics = Buffer.from(mail.attachments![0]!.content, 'base64')
+      .toString('utf8')
+      .replace(/\r\n /g, '')
+    assert.match(ics, /METHOD:REQUEST/)
+    assert.match(ics, new RegExp(`UID:${appel.id}-host@`))
+    assert.doesNotMatch(`${mail.text} ${ics}`, new RegExp(CONTACT.email.replace('.', '\\.')))
+  })
+
+  it('Cat (3.13) : appel annulé, invitation retirée ; SMS au numéro de Cat, ou rien sans numéro', async () => {
+    const b = banc()
+    const annule = await poserAppel({ statut: 'cancelled_by_house', contact: null })
+    await envoyer(b, 'cat_call_email', annule.id)
+    assert.match(b.mails[0]!.subject, /^Appel annulé/)
+    const ics = Buffer.from(b.mails[0]!.attachments![0]!.content, 'base64').toString('utf8')
+    assert.match(ics, /METHOD:CANCEL/)
+    const confirme = await poserAppel({ contact: null, dansMinutes: 25 * 60 })
+    const { issue } = await envoyer(b, 'cat_call_sms', confirme.id)
+    assert.equal(issue, 'accepted')
+    assert.equal(b.sms[0]!.to, '+32499000000')
+    assert.match(b.sms[0]!.text, /^Maison Triona : nouvel appel/)
+    const sansNumero = await poserAppel({ contact: null, dansMinutes: 26 * 60 })
+    const sansCat = await envoyer(banc({ catSmsTo: null }), 'cat_call_sms', sansNumero.id)
+    assert.equal(sansCat.ligne.last_error, 'sms_disabled')
+    assert.equal(await alertes(), 0)
+  })
+
+  it('récapitulatif du matin (3.13) : un seul par jour, les heures des appels du jour', async () => {
+    // Prochain mardi, 8 h 30 à Bruxelles ; deux appels ce jour-là (10 h 30 et 16 h).
+    const aujourdhui = zonedParts(new Date(), 'Europe/Brussels').date
+    const mardi = addDays(aujourdhui, 7 + ((9 - isoWeekday(aujourdhui)) % 7))
+    const huitHeures = zonedTimeToUtc(mardi, '08:30', 'Europe/Brussels')
+    for (const heure of ['16:00', '10:30']) {
+      await poserAppel({ contact: null, debut: zonedTimeToUtc(mardi, heure, 'Europe/Brussels') })
+    }
+    const b = banc({ recap: true, now: () => huitHeures })
+    await runOutbox(b.deps)
+    await runOutbox(b.deps)
+    const recaps = b.mails.filter((m) => m.subject === 'Vos appels du jour · Maison Triona')
+    assert.equal(recaps.length, 1)
+    assert.match(recaps[0]!.text, /10\u00a0h\u00a030, 16\u00a0h/)
+    assert.equal(recaps[0]!.to, CONFIG.notifyTo)
+    // Désactivé : rien.
+    await admin.query("DELETE FROM outbox WHERE template = 'cat_morning_recap'")
+    const sans = banc({ recap: false, now: () => huitHeures })
+    await runOutbox(sans.deps)
+    assert.equal(sans.mails.filter((m) => m.subject.startsWith('Vos appels')).length, 0)
   })
 
   it('sans configuration SMS : le SMS est abandonné, l’e-mail du même appel part', async () => {

@@ -5,13 +5,15 @@ import { renderAccessLink, type LangueLien } from '../email/access-link.ts'
 import type { EmailConfig } from '../email/config.ts'
 import type { EmailTransport, OutgoingEmail, SendResult, StatusResult } from '../email/tem.ts'
 import { openBookingContact, type BookingContact } from '../booking/contact.ts'
-import { bookingInvitation } from '../email/booking-invitation.ts'
+import { bookingInvitation, catInvitation } from '../email/booking-invitation.ts'
+import { recapDay } from '../booking/recap.ts'
+import { renderCatCall, renderCatRecap, type CatCallKind } from '../email/cat-messages.ts'
 import { renderBookingMessage, type BookingMessageKind } from '../email/booking-messages.ts'
 import { renderBookingReminder } from '../email/booking-reminder.ts'
 import { renderAlert, renderNotification } from '../email/templates.ts'
 import type { ServerKey } from '../kms/scaleway.ts'
 import type { SmsTransport } from '../sms/seven.ts'
-import { renderBookingSms } from '../sms/templates.ts'
+import { renderBookingSms, renderCatSms } from '../sms/templates.ts'
 import type { RenderedEmail } from '../email/templates.ts'
 import {
   claimDue,
@@ -21,6 +23,8 @@ import {
   markAccepted,
   markFailed,
   markRetry,
+  confirmedCallsOfDay,
+  enqueueMorningRecap,
   eraseCancelledContact,
   purgeOutbox,
   readBookingForMessage,
@@ -74,6 +78,10 @@ export interface OutboxDeps {
   serverKey?: ServerKey | null
   /** Story 3.12 : transport SMS (seven) et expéditeur ; absent, les SMS sont abandonnés. */
   sms?: { transport: SmsTransport; sender: string } | null
+  /** Options de la 3.13 (D84) : numéro de Cat pour le SMS « nouvel appel » ; absent, aucun. */
+  catSmsTo?: string | null
+  /** Options de la 3.13 (D84) : récapitulatif du matin activé (`BOOKING_CAT_RECAP=true`). */
+  recapEnabled?: boolean
 }
 
 export interface OutboxRunSummary {
@@ -235,15 +243,32 @@ async function sendBookingItem(
   const appel = await readBookingForMessage(pool, item.bookingId)
   if (appel === null) return abandonner('cancelled')
   const annule = appel.status === 'cancelled_by_guest' || appel.status === 'cancelled_by_house'
-  // L'e-mail d'annulation vise un appel annulé ; tous les autres, un appel confirmé (3.12 C).
-  if (template === 'booking_cancelled_email' ? !annule : appel.status !== 'confirmed') {
-    return abandonner('cancelled')
-  }
+  // L'e-mail d'annulation vise un appel annulé ; l'e-mail à Cat, un appel confirmé ou annulé ;
+  // tous les autres, un appel confirmé (3.12 C, 3.13).
+  const statutAttendu =
+    template === 'booking_cancelled_email'
+      ? annule
+      : template === 'cat_call_email'
+        ? annule || appel.status === 'confirmed'
+        : appel.status === 'confirmed'
+  if (!statutAttendu) return abandonner('cancelled')
   if (appel.sequence !== item.bookingSequence) return abandonner('stale')
   // Après le début de l'appel, un message à venir n'a plus de sens (reprises comprises) ;
   // l'annulation, elle, retire encore l'invitation.
-  if (template !== 'booking_cancelled_email' && deps.now().getTime() >= appel.startsAt.getTime()) {
+  if (
+    !(template === 'booking_cancelled_email' || (template === 'cat_call_email' && annule)) &&
+    deps.now().getTime() >= appel.startsAt.getTime()
+  ) {
     return abandonner('past')
+  }
+
+  // Messages à Cat (options de la 3.13, D84) : aucune coordonnée de la personne.
+  if (template === 'cat_call_email' || template === 'cat_call_sms') {
+    return sendCatItem(deps, item, template, item.bookingId, appel, annule, {
+      abandonner,
+      echouer,
+      reprendre,
+    })
   }
   if (appel.contactKms === null) return abandonner('no_contact')
   const cle = deps.serverKey ?? null
@@ -370,6 +395,164 @@ async function sendBookingItem(
   return result.retryable ? reprendre(result.code) : echouer(result.code)
 }
 
+type Issue = 'accepted' | 'retry' | 'failed'
+interface Issues {
+  abandonner: (code: string) => Promise<Issue>
+  echouer: (code: string) => Promise<Issue>
+  reprendre: (code: string) => Promise<Issue>
+}
+
+/**
+ * Options de la 3.13 (D84) : e-mail à Cat (nouvel appel, déplacé, annulé) avec l'invitation de son
+ * agenda, ou SMS à Cat (nouvel appel). Sans nom (D06), sans coordonnée de la personne.
+ */
+async function sendCatItem(
+  deps: OutboxDeps,
+  item: OutboxItem,
+  template: 'cat_call_email' | 'cat_call_sms',
+  bookingId: string,
+  appel: { status: string; startsAt: Date; endsAt: Date; sequence: number },
+  annule: boolean,
+  issues: Issues,
+): Promise<Issue> {
+  const { pool, config } = deps
+  const site = config.siteUrl.replace(/\/+$/, '')
+  const callUrl = `${site}/coffre/appels/${bookingId}`
+
+  if (template === 'cat_call_sms') {
+    const to = deps.catSmsTo ?? null
+    const sms = deps.sms ?? null
+    if (to === null || sms === null) return issues.abandonner('sms_disabled')
+    let text: string
+    try {
+      text = renderCatSms({ startsAt: appel.startsAt })
+    } catch {
+      return issues.echouer('render')
+    }
+    let result: Awaited<ReturnType<SmsTransport['send']>>
+    try {
+      result = await sms.transport.send({ to, text, from: sms.sender, foreignId: item.id })
+    } catch {
+      result = { ok: false, retryable: true, code: 'exception' }
+    }
+    if (result.ok || result.code === 'duplicate') {
+      await markAccepted(
+        pool,
+        item.id,
+        result.ok ? result.providerId : 'seven:duplicate',
+        deps.now(),
+      )
+      logSafely(deps, 'sent', item.id)
+      return 'accepted'
+    }
+    if (result.code === 'unsubscribed') return issues.abandonner('unsubscribed')
+    return result.retryable ? issues.reprendre(result.code) : issues.echouer(result.code)
+  }
+
+  const kind: CatCallKind = annule
+    ? appel.status === 'cancelled_by_house'
+      ? 'cancelled_by_house'
+      : 'cancelled_by_guest'
+    : appel.sequence === 0
+      ? 'new'
+      : 'moved'
+  let mail: RenderedEmail
+  let attachments: OutgoingEmail['attachments']
+  try {
+    mail = renderCatCall({ kind, startsAt: appel.startsAt, callUrl })
+    attachments = [
+      catInvitation({
+        bookingId,
+        start: appel.startsAt,
+        end: appel.endsAt,
+        sequence: appel.sequence,
+        attendee: config.notifyTo,
+        callUrl,
+        method: annule ? 'CANCEL' : 'REQUEST',
+        now: deps.now(),
+      }),
+    ]
+  } catch {
+    return issues.echouer('render')
+  }
+  const result = await safeSend(deps.transport, {
+    from: config.from,
+    to: config.notifyTo,
+    subject: mail.subject,
+    text: mail.text,
+    attachments,
+  })
+  if (result.ok) {
+    await markAccepted(pool, item.id, result.providerId, deps.now())
+    logSafely(deps, 'sent', item.id)
+    return 'accepted'
+  }
+  return result.retryable ? issues.reprendre(result.code) : issues.echouer(result.code)
+}
+
+/** Récapitulatif du matin à Cat (options de la 3.13) : les heures des appels confirmés du jour. */
+async function sendRecapItem(deps: OutboxDeps, item: OutboxItem): Promise<Issue> {
+  const { pool, config } = deps
+  const abandonner = async (code: string) => {
+    await markFailed(pool, item.id, code, null)
+    logSafely(deps, 'abandoned', item.id)
+    return 'failed' as const
+  }
+  if (item.recapDay === null) return abandonner('render')
+  // Le jour même seulement : un récapitulatif en retard d'un jour n'a plus de sens.
+  if (recapDay(deps.now()) !== item.recapDay) return abandonner('past')
+  const starts = await confirmedCallsOfDay(pool, item.recapDay)
+  if (starts.length === 0) return abandonner('no_calls')
+  let mail: RenderedEmail
+  try {
+    mail = renderCatRecap({
+      starts,
+      agendaUrl: `${config.siteUrl.replace(/\/+$/, '')}/coffre/appels`,
+    })
+  } catch {
+    await markFailed(pool, item.id, 'render', alertIdFor(deps, item.template))
+    logSafely(deps, 'failed:provider', item.id)
+    return 'failed'
+  }
+  const result = await safeSend(deps.transport, {
+    from: config.from,
+    to: config.notifyTo,
+    subject: mail.subject,
+    text: mail.text,
+  })
+  if (result.ok) {
+    await markAccepted(pool, item.id, result.providerId, deps.now())
+    logSafely(deps, 'sent', item.id)
+    return 'accepted'
+  }
+  const next = result.retryable ? nextAttemptAt(item.attempts, deps.now()) : null
+  if (next !== null) {
+    await markRetry(pool, item.id, result.code, next)
+    logSafely(deps, 'retry', item.id)
+    return 'retry'
+  }
+  await markFailed(pool, item.id, result.code, alertIdFor(deps, item.template))
+  logSafely(deps, 'failed:provider', item.id)
+  return 'failed'
+}
+
+/**
+ * Options de la 3.13 (D84) : à chaque passe de la tâche d'envoi, programme le récapitulatif du matin
+ * s'il est dû (jour ouvré, de 8 h à midi, heure de Bruxelles) et s'il y a des appels ce jour-là ;
+ * la base n'en accepte qu'un par jour. Ne lève jamais.
+ */
+async function maybeEnqueueRecap(deps: OutboxDeps): Promise<void> {
+  if (!deps.recapEnabled) return
+  const day = recapDay(deps.now())
+  if (day === null) return
+  try {
+    const starts = await confirmedCallsOfDay(deps.pool, day)
+    if (starts.length > 0) await enqueueMorningRecap(deps.pool, deps.newId(), day)
+  } catch {
+    logSafely(deps, 'failed:db', 'recap')
+  }
+}
+
 /**
  * Envoie un message déjà réservé (`claimDue` ou `claimOne`) et note l'issue. Les erreurs de la
  * base au marquage remontent à l'appelant.
@@ -387,6 +570,9 @@ export async function sendItem(
     logSafely(deps, isAlert ? 'failed:alert' : 'failed:exhausted', item.id)
     return 'failed'
   }
+
+  // Récapitulatif du matin à Cat (options de la 3.13).
+  if (item.template === 'cat_morning_recap') return sendRecapItem(deps, item)
 
   // Messages d'un appel (story 3.12) : coordonnées lues et déchiffrées au moment d'envoyer.
   if (isBookingMessage(item.template)) return sendBookingItem(deps, item, item.template)
@@ -591,6 +777,7 @@ export async function runOutbox(
   }
 
   summary.exhausted = await failExhausted(deps.pool, deps.now(), deps.newId)
+  await maybeEnqueueRecap(deps)
 
   // Un message à la fois : réserver d'avance des lignes que la fonction n'aurait pas le temps de
   // traiter (arrêt au budget, ou fonction coupée) brûlerait une tentative pour rien.

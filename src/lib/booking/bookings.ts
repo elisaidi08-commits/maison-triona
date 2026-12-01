@@ -441,15 +441,15 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
         const id = rows[0]?.id
         if (!id) return { status: 'invalid-link' }
         // Rappels de l'appel (3.12) : séquence 0, celle d'un appel qui vient de naître.
-        await enqueueBookingMessages(
-          client,
-          id,
-          0,
-          reminders.map((message) => ({
+        // Messages à Cat (options de la 3.13, D84) : toujours, sans coordonnée de la personne.
+        await enqueueBookingMessages(client, id, 0, [
+          ...reminders.map((message) => ({
             template: message.template,
             id: message.id ?? randomUUID(),
           })),
-        )
+          { template: 'cat_call_email', id: randomUUID() },
+          { template: 'cat_call_sms', id: randomUUID() },
+        ])
         return { status: 'booked', bookingId: id }
       }),
     )
@@ -794,6 +794,8 @@ async function scheduleRemindersAfterMove(
   // 3.12 C : l'e-mail de déplacement (invitation mise à jour), puis les rappels du nouveau créneau.
   await enqueueBookingMessages(client, bookingId, Number(appel.sequence), [
     { template: 'booking_moved_email', id: randomUUID() },
+    // Options de la 3.13 (D84) : Cat, invitation mise à jour.
+    { template: 'cat_call_email', id: randomUUID() },
     ...rappels.map((message) => ({ template: message.template, id: randomUUID() })),
   ])
 }
@@ -808,6 +810,8 @@ async function scheduleCancellationEmail(client: PoolClient, bookingId: string):
   if (!appel) return
   await enqueueBookingMessages(client, bookingId, Number(appel.sequence), [
     { template: 'booking_cancelled_email', id: randomUUID() },
+    // Options de la 3.13 (D84) : Cat, invitation retirée.
+    { template: 'cat_call_email', id: randomUUID() },
   ])
 }
 
@@ -845,7 +849,7 @@ export async function moveBooking(
           // 3.12 : les rappels du nouveau créneau, à la nouvelle séquence ; ceux de l'ancien sont
           // abandonnés à l'envoi (séquence dépassée). Les coordonnées restent (même appel).
           await scheduleRemindersAfterMove(client, result.call.id, input.now)
-          // Invitation mise à jour chez Cat : avec ses notifications (3.13).
+          // Invitation de Cat mise à jour : `scheduleRemindersAfterMove` (options de la 3.13).
         }
         return result
       }),
@@ -887,8 +891,8 @@ export async function cancelBooking(
           if (onCancelled) await onCancelled(client, call.id)
           // 3.12 C (D81) : l'e-mail d'annulation à la personne (« annulé par la maison » : avec un
           // lien pour un autre appel), qui retire l'invitation ; les rappels en attente sont
-          // abandonnés à l'envoi, les coordonnées effacées après l'e-mail. L'invitation chez Cat
-          // viendra avec ses notifications (3.13).
+          // abandonnés à l'envoi, les coordonnées effacées après l'e-mail ; l'invitation de Cat est
+          // retirée (options de la 3.13).
           await scheduleCancellationEmail(client, call.id)
         }
         return result

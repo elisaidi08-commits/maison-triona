@@ -17,7 +17,11 @@ import { guard, isUuid } from '../vault/repository.ts'
 // pour le passer en échec (`no_contact`), avec une alerte.
 
 export type OutboxTemplate =
-  'request_notification' | 'technical_alert' | 'booking_access' | BookingMessageTemplate
+  | 'request_notification'
+  | 'technical_alert'
+  | 'booking_access'
+  | 'cat_morning_recap'
+  | BookingMessageTemplate
 
 /** Messages programmés d'un appel (story 3.12, D77) : ils ne portent que l'appel et sa séquence. */
 export type BookingMessageTemplate =
@@ -27,6 +31,8 @@ export type BookingMessageTemplate =
   | 'booking_confirmation_email'
   | 'booking_moved_email'
   | 'booking_cancelled_email'
+  | 'cat_call_email'
+  | 'cat_call_sms'
 
 export const BOOKING_MESSAGE_TEMPLATES: readonly BookingMessageTemplate[] = [
   'booking_reminder_email',
@@ -35,6 +41,8 @@ export const BOOKING_MESSAGE_TEMPLATES: readonly BookingMessageTemplate[] = [
   'booking_confirmation_email',
   'booking_moved_email',
   'booking_cancelled_email',
+  'cat_call_email',
+  'cat_call_sms',
 ]
 
 /** Délai laissé au premier essai d'un e-mail d'accès avant que la tâche planifiée ne s'en saisisse. */
@@ -64,6 +72,8 @@ export interface OutboxItem {
   /** Story 3.12 : l'appel d'un message programmé, et sa séquence au moment de la programmation. */
   bookingId: string | null
   bookingSequence: number | null
+  /** Options de la 3.13 : le jour (Bruxelles) d'un récapitulatif du matin. */
+  recapDay: string | null
 }
 
 export interface AcceptedItem {
@@ -86,7 +96,7 @@ const MESSAGE_ALERT_EVENTS: readonly string[] = ['send_failed', 'undelivered', '
 const CAP_ALERT_EVENTS: readonly string[] = ['notify_cap', 'link_cap']
 
 const ITEM_COLUMNS =
-  'id, template, request_id, priority, alert_event, alert_subject, attempts, created_at, booking_id, booking_sequence'
+  'id, template, request_id, priority, alert_event, alert_subject, attempts, created_at, booking_id, booking_sequence, recap_day::text AS recap_day'
 
 // Réservation sans course : une passe de la tâche et le premier essai peuvent tomber ensemble, et
 // Vercel peut lancer la tâche deux fois. `SKIP LOCKED` écarte les lignes qu'une autre passe est en
@@ -128,6 +138,7 @@ interface ItemRow {
   created_at: Date
   booking_id: string | null
   booking_sequence: number | null
+  recap_day: string | null
 }
 
 interface AcceptedRow {
@@ -149,6 +160,7 @@ function toItem(row: ItemRow): OutboxItem {
     createdAt: row.created_at,
     bookingId: row.booking_id,
     bookingSequence: row.booking_sequence === null ? null : Number(row.booking_sequence),
+    recapDay: row.recap_day,
   }
 }
 
@@ -275,6 +287,40 @@ export async function eraseCancelledContact(pool: Pool, bookingId: string): Prom
   await guard('eraseCancelledContact', () =>
     pool.query('SELECT erase_cancelled_contact($1)', [bookingId]),
   )
+}
+
+const JOUR = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Options de la 3.13 (D84) : programme le récapitulatif du matin de ce jour (Bruxelles), une seule
+ * fois (index unique). Rôle `envoi`. Rend vrai s'il vient d'être programmé.
+ */
+export async function enqueueMorningRecap(pool: Pool, id: string, day: string): Promise<boolean> {
+  assertId(id, 'Identifiant du message')
+  if (!JOUR.test(day)) throw new RangeError('Jour invalide')
+  return guard('enqueueMorningRecap', async () => {
+    const { rowCount } = await pool.query(
+      `INSERT INTO outbox (id, template, recap_day) VALUES ($1, 'cat_morning_recap', $2::date)
+       ON CONFLICT (recap_day) WHERE template = 'cat_morning_recap' DO NOTHING`,
+      [id, day],
+    )
+    return rowCount === 1
+  })
+}
+
+/** Heures de début des appels confirmés d'un jour (Bruxelles), sans rien d'autre. Rôle `envoi`. */
+export async function confirmedCallsOfDay(pool: Pool, day: string): Promise<Date[]> {
+  if (!JOUR.test(day)) throw new RangeError('Jour invalide')
+  return guard('confirmedCallsOfDay', async () => {
+    const { rows } = await pool.query<{ starts_at: Date }>(
+      `SELECT starts_at FROM bookings
+        WHERE status = 'confirmed'
+          AND (starts_at AT TIME ZONE 'Europe/Brussels')::date = $1::date
+        ORDER BY starts_at`,
+      [day],
+    )
+    return rows.map((row) => row.starts_at)
+  })
 }
 
 // E-mail d'accès d'une demande de lien (story 3.9), écrit dans la transaction qui crée le lien

@@ -116,6 +116,19 @@ describe('boîte d’envoi : rôles', () => {
          VALUES ($1, 'technical_alert', 'send_failed', $2)`,
         [randomUUID(), randomUUID()],
       )
+      // Récapitulatif du matin (3.13, D84) : programmé par l'envoi lui-même, un seul par jour.
+      await client.query(
+        "INSERT INTO outbox (id, template, recap_day) VALUES ($1, 'cat_morning_recap', '2027-01-05')",
+        [randomUUID()],
+      )
+      await assert.rejects(
+        client.query(
+          "INSERT INTO outbox (id, template, recap_day) VALUES ($1, 'cat_morning_recap', '2027-01-05')",
+          [randomUUID()],
+        ),
+        /outbox_recap_once/,
+      )
+      await client.query("SELECT starts_at FROM bookings WHERE status = 'confirmed'")
       await client.query("UPDATE outbox SET status = 'failed'")
       await client.query('DELETE FROM outbox')
       for (const sql of [
