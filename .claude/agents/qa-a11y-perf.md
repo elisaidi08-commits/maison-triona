@@ -34,10 +34,10 @@ La skill `maison-triona-qa` (checklist de sortie de story et de lancement), `doc
 ## Seuils bloquants
 | Mesure | Seuil |
 |---|---|
-| Lighthouse Performance / Accessibilité / SEO | ≥ 95 mobile **et** desktop |
+| Lighthouse Performance / Accessibilité / SEO | ≥ 95 mobile **et** desktop (SEO non exigé sur les pages personnelles à jeton en `noindex`, D82) |
 | axe | 0 violation |
 | CLS | 0 (≤ 0,01 toléré) |
-| LCP (Lighthouse mobile) | ≤ 2,0 s |
+| LCP (Lighthouse mobile) | ≤ 2,5 s (D82) ; visé ≤ 2,0 s sur les pages de texte |
 | TBT | < 150 ms |
 | INP (trace ou terrain) | ≤ 200 ms |
 | Poids avant LCP | ≤ 320 ko mobile, ≤ 360 ko desktop |
