@@ -14,7 +14,8 @@ import { remettreAZero } from './support/parcours'
 // Clavier sur les pages à jeton de la réservation d'appel (story 5.3, mêmes contrôles que
 // clavier.spec.ts) : page de réservation, page de gestion, confirmation de l'annulation, page d'un
 // appel annulé, FR et EN, au bureau et au téléphone, avec et sans JavaScript ; axe WCAG 2.2 AA sur
-// les huit pages (en complément de reservation-parcours.spec.ts, stories 3.10 et 3.11).
+// les huit pages (en complément de reservation-parcours.spec.ts, stories 3.10 et 3.11) et reflux à
+// 320 px.
 // IGNORÉ PAR DÉFAUT sans `RESERVATION_E2E_DATABASE_URL` : base jetable (nom en _test, VIDÉE par le
 // test) et serveur dédié du projet `reservation` (voir reservation-parcours.spec.ts). Liens d'accès
 // posés directement en base (empreinte seule), comme le ferait le coffre ; réservations faites sans
@@ -170,6 +171,15 @@ test.describe('clavier sur les pages à jeton de la réservation', () => {
                   axe.violations.map(({ id, nodes }) => ({ id, nodes: nodes.length })),
                   chemin,
                 ).toEqual([])
+              }
+              // Reflux (1.4.10) : aucun défilement en largeur à 320 px.
+              if (javaScript && vue.nom === 'téléphone') {
+                await page.setViewportSize({ width: 320, height: 800 })
+                expect(
+                  await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+                  chemin,
+                ).toBeLessThanOrEqual(0)
+                await page.setViewportSize(vue.viewport)
               }
             })
           }

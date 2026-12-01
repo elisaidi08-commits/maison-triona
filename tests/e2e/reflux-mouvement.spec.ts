@@ -119,7 +119,9 @@ for (const chemin of PAGES) {
       expect(videos).toEqual([])
     })
 
-    test('bureau : toute vidéo en boucle ou de plus de 5 s a son bouton pause visible', async ({ page }) => {
+    test('bureau : toute vidéo en boucle ou de plus de 5 s a son bouton pause visible', async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: 1280, height: 800 })
       await page.goto(chemin)
       await parcourir(page)
