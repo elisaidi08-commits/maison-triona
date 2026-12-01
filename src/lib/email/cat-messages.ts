@@ -47,10 +47,10 @@ export function renderCatCall(input: {
 }): RenderedEmail {
   const { jour, heure } = quand(input.startsAt)
   const premiere = {
-    new: `Un appel est réservé ${jour} à ${heure} (heure de Bruxelles).`,
-    moved: `Un appel est déplacé ${jour} à ${heure} (heure de Bruxelles).`,
-    cancelled_by_guest: `L’appel du ${jour} à ${heure} est annulé par la personne.`,
-    cancelled_by_house: `L’appel du ${jour} à ${heure} est annulé par la maison.`,
+    new: `Un appel est réservé pour le ${jour} à ${heure} (heure de Bruxelles).`,
+    moved: `Un appel est déplacé au ${jour} à ${heure} (heure de Bruxelles).`,
+    cancelled_by_guest: `L’appel du ${jour} à ${heure} (heure de Bruxelles) est annulé par la personne.`,
+    cancelled_by_house: `L’appel du ${jour} à ${heure} (heure de Bruxelles) est annulé par la maison.`,
   }[input.kind]
   return {
     subject: SUJETS[input.kind],
@@ -70,7 +70,9 @@ export function renderCatRecap(input: {
   return {
     subject: 'Vos appels du jour · Maison Triona',
     text: [
-      `Vos appels du jour${NBSP}: ${heures.join(', ')} (heure de Bruxelles).`,
+      heures.length === 1
+        ? `Votre appel du jour${NBSP}: ${heures[0]} (heure de Bruxelles).`
+        : `Vos appels du jour${NBSP}: ${heures.join(', ')} (heure de Bruxelles).`,
       '',
       `L’agenda dans le coffre${NBSP}:`,
       lien(input.agendaUrl),

@@ -3,6 +3,8 @@
 --     d'agenda de Cat (UID `<id>-host@`), à chaque réservation, déplacement et annulation ;
 --   - `cat_call_sms` : SMS à Cat à chaque nouvel appel (si son numéro est configuré) ;
 --   - `cat_morning_recap` : les heures des appels du jour, les jours ouvrés à 8 h (Bruxelles).
+-- Numéro 0017 réservé à une autre story (gardes `bookings_insert_guard` et `bookings_move_guard`) :
+-- elle ne touche ni la boîte d'envoi ni `enqueue_booking_message`, l'ordre d'application est indifférent.
 -- Toujours sans nom (D06) : un jour, une heure, un lien vers le coffre. Ces messages ne lisent aucune
 -- coordonnée de la personne : ils ne dépendent pas de la clé serveur.
 

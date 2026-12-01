@@ -1,5 +1,5 @@
-// Récapitulatif du matin à Cat (options de la story 3.13, D84) : dû les jours ouvrés (lundi à
-// vendredi), à partir de 8 h, heure de Bruxelles, et jusqu'à midi (une tâche d'envoi en retard le
+// Récapitulatif du matin à Cat (options de la story 3.13, D84) : dû du lundi au vendredi,
+// à partir de 8 h, heure de Bruxelles, et jusqu'à midi (une tâche d'envoi en retard le
 // rattrape ; l'après-midi, il n'a plus de sens). Rend le jour local (« AAAA-MM-JJ ») ou nul.
 // La tâche d'envoi l'appelle à chaque passe ; la base n'en accepte qu'un par jour.
 // Imports relatifs seulement : testé par node --test.

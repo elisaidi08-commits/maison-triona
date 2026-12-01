@@ -252,7 +252,11 @@ async function sendBookingItem(
         ? annule || appel.status === 'confirmed'
         : appel.status === 'confirmed'
   if (!statutAttendu) return abandonner('cancelled')
-  if (appel.sequence !== item.bookingSequence) return abandonner('stale')
+  // Un appel déplacé entre-temps : le message prévu ne vaut plus. Sauf le SMS « nouvel appel » à Cat,
+  // qui dit l'heure actuelle d'un appel toujours confirmé (sinon, perdu si l'appel bouge avant l'envoi).
+  if (appel.sequence !== item.bookingSequence && template !== 'cat_call_sms') {
+    return abandonner('stale')
+  }
   // Après le début de l'appel, un message à venir n'a plus de sens (reprises comprises) ;
   // l'annulation, elle, retire encore l'invitation.
   if (
@@ -501,7 +505,7 @@ async function sendRecapItem(deps: OutboxDeps, item: OutboxItem): Promise<Issue>
   if (item.recapDay === null) return abandonner('render')
   // Le jour même seulement : un récapitulatif en retard d'un jour n'a plus de sens.
   if (recapDay(deps.now()) !== item.recapDay) return abandonner('past')
-  const starts = await confirmedCallsOfDay(pool, item.recapDay)
+  const starts = await confirmedCallsOfDay(pool, item.recapDay, deps.now())
   if (starts.length === 0) return abandonner('no_calls')
   let mail: RenderedEmail
   try {
@@ -546,7 +550,7 @@ async function maybeEnqueueRecap(deps: OutboxDeps): Promise<void> {
   const day = recapDay(deps.now())
   if (day === null) return
   try {
-    const starts = await confirmedCallsOfDay(deps.pool, day)
+    const starts = await confirmedCallsOfDay(deps.pool, day, deps.now())
     if (starts.length > 0) await enqueueMorningRecap(deps.pool, deps.newId(), day)
   } catch {
     logSafely(deps, 'failed:db', 'recap')

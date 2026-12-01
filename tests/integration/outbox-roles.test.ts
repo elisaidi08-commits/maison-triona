@@ -80,6 +80,32 @@ describe('boîte d’envoi : rôles', () => {
     }
   })
 
+  it('site_public n’insère en direct ni récapitulatif ni message à Cat (3.13, D84)', async () => {
+    const client = await pool.connect()
+    try {
+      await client.query('SET ROLE site_public')
+      for (const template of ['cat_morning_recap', 'cat_call_email', 'cat_call_sms']) {
+        await assert.rejects(
+          client.query('INSERT INTO outbox (id, template) VALUES ($1, $2)', [
+            randomUUID(),
+            template,
+          ]),
+          template,
+        )
+      }
+      await assert.rejects(
+        client.query(
+          "INSERT INTO outbox (id, template, recap_day) VALUES ($1, 'cat_morning_recap', '2027-01-05')",
+          [randomUUID()],
+        ),
+        REFUS,
+      )
+    } finally {
+      await client.query('RESET ROLE')
+      client.release()
+    }
+  })
+
   it('site_public n’écrit pas l’alerte du plafond, même sans identifiant de message', async () => {
     const client = await pool.connect()
     try {

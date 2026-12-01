@@ -347,6 +347,8 @@ export interface NewBooking {
    * l'identifiant fourni sert au premier essai d'envoi (SMS de confirmation).
    */
   reminders?: readonly { template: BookingMessageTemplate; id?: string }[]
+  /** SMS à Cat (options de la 3.13, D84) : seulement si l'envoi est configuré (`smsACat`). */
+  catSms?: boolean
 }
 
 export type BookingResult =
@@ -441,14 +443,17 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
         const id = rows[0]?.id
         if (!id) return { status: 'invalid-link' }
         // Rappels de l'appel (3.12) : séquence 0, celle d'un appel qui vient de naître.
-        // Messages à Cat (options de la 3.13, D84) : toujours, sans coordonnée de la personne.
+        // Messages à Cat (options de la 3.13, D84), sans coordonnée de la personne : l'e-mail
+        // toujours, le SMS si son envoi est configuré.
         await enqueueBookingMessages(client, id, 0, [
           ...reminders.map((message) => ({
             template: message.template,
             id: message.id ?? randomUUID(),
           })),
           { template: 'cat_call_email', id: randomUUID() },
-          { template: 'cat_call_sms', id: randomUUID() },
+          ...(input.catSms === true
+            ? [{ template: 'cat_call_sms' as const, id: randomUUID() }]
+            : []),
         ])
         return { status: 'booked', bookingId: id }
       }),

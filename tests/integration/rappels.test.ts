@@ -95,6 +95,7 @@ async function reserverAvecRappels(sms: boolean) {
     bookingId,
     contactKms,
     reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms }),
+    catSms: true,
   })
   assert.equal(resultat.status, 'booked')
   return { bookingId, acces, gestion: deriveManageToken(acces, SECRET) }
@@ -186,11 +187,12 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
       reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms: false }),
     })
     assert.equal(resultat.status, 'booked')
-    // Aucun message à la personne ; les messages à Cat partent quand même (options de la 3.13).
+    // Aucun message à la personne ; l'e-mail à Cat part quand même (options de la 3.13) ; sans
+    // SMS configuré (`catSms` absent), aucun SMS à Cat n'entre dans la boîte d'envoi.
     const { rows } = await admin.query('SELECT template FROM outbox ORDER BY template')
     assert.deepEqual(
       rows.map((r) => r.template),
-      ['cat_call_email', 'cat_call_sms'],
+      ['cat_call_email'],
     )
   })
 
@@ -406,6 +408,43 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     await moveBookingByToken(site, { token: gestion, start: MARDI_1600, now: MAINTENANT })
     // Après un déplacement : l'e-mail à Cat est programmé, pas de SMS.
     assert.equal((await programmer('cat_call_sms', 1)).rows[0].ok, false)
+  })
+
+  it('messages à Cat (3.13) : la base refuse un appel clos, un « nouvel appel » ancien, un doublon', async () => {
+    const { bookingId } = await reserverAvecRappels(false)
+    const programmer = (template: string, sequence: number) =>
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4) AS ok', [
+        randomUUID(),
+        template,
+        bookingId,
+        sequence,
+      ])
+    await admin.query('DELETE FROM outbox')
+    // Réservé il y a plus de dix minutes : plus de « nouvel appel » ni de SMS.
+    await insererHorsGardes(
+      admin,
+      "UPDATE bookings SET created_at = now() - interval '11 minutes' WHERE id = $1",
+      [bookingId],
+    )
+    assert.equal((await programmer('cat_call_email', 0)).rows[0].ok, false)
+    assert.equal((await programmer('cat_call_sms', 0)).rows[0].ok, false)
+    // Appel clos (fait, pas de réponse) : refusé.
+    for (const statut of ['done', 'no_answer']) {
+      await insererHorsGardes(admin, 'UPDATE bookings SET status = $2 WHERE id = $1', [
+        bookingId,
+        statut,
+      ])
+      await assert.rejects(programmer('cat_call_email', 0), { code: '23514' }, statut)
+    }
+    // Annulé : une seule fois par séquence.
+    await insererHorsGardes(
+      admin,
+      "UPDATE bookings SET status = 'cancelled_by_guest', sequence = 1 WHERE id = $1",
+      [bookingId],
+    )
+    assert.equal((await programmer('cat_call_email', 1)).rows[0].ok, true)
+    assert.equal((await programmer('cat_call_email', 1)).rows[0].ok, false)
+    await assert.rejects(programmer('cat_call_sms', 1), { code: '23514' })
   })
 
   it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {

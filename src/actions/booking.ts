@@ -17,7 +17,7 @@ import {
 } from '@/lib/booking/bookings'
 import { presenterCreneaux } from '@/lib/booking/display'
 import type { EtatReservation, ValeursReservation } from '@/lib/booking/form'
-import { smsPropose } from '@/lib/booking/options'
+import { smsACat, smsPropose } from '@/lib/booking/options'
 import { preparerRappels } from '@/lib/booking/rappels'
 import { deriveManageToken, hashToken, isTokenFormat } from '@/lib/booking/tokens'
 import { getEnvoiPool, getPool } from '@/lib/db/pool'
@@ -214,6 +214,7 @@ export async function reserverAppel(
       bookingId,
       contactKms: preparation.contactKms,
       reminders: preparation.rappels,
+      catSms: smsACat(),
     })
   } catch (error) {
     journaliser(error instanceof VaultKeyError ? 'failed:config' : 'failed:vault')

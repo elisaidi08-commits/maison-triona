@@ -309,15 +309,18 @@ export async function enqueueMorningRecap(pool: Pool, id: string, day: string): 
 }
 
 /** Heures de début des appels confirmés d'un jour (Bruxelles), sans rien d'autre. Rôle `envoi`. */
-export async function confirmedCallsOfDay(pool: Pool, day: string): Promise<Date[]> {
+export async function confirmedCallsOfDay(pool: Pool, day: string, after: Date): Promise<Date[]> {
   if (!JOUR.test(day)) throw new RangeError('Jour invalide')
+  if (!(after instanceof Date) || Number.isNaN(after.getTime()))
+    throw new RangeError('Date invalide')
   return guard('confirmedCallsOfDay', async () => {
     const { rows } = await pool.query<{ starts_at: Date }>(
       `SELECT starts_at FROM bookings
         WHERE status = 'confirmed'
           AND (starts_at AT TIME ZONE 'Europe/Brussels')::date = $1::date
+          AND starts_at > $2
         ORDER BY starts_at`,
-      [day],
+      [day, after],
     )
     return rows.map((row) => row.starts_at)
   })
@@ -459,18 +462,25 @@ export async function failExhausted(pool: Pool, now: Date, newId: () => string):
   )
 }
 
+// Gabarits envoyés par SMS (seven) : hors du suivi de livraison de TEM, qui ne connaît que les e-mails.
+export const SMS_OUTBOX_TEMPLATES: readonly OutboxTemplate[] = [
+  'booking_sms_confirmation',
+  'booking_sms_reminder',
+  'cat_call_sms',
+]
+
 // Messages acceptés par le prestataire, dont la livraison reste à suivre : les plus anciens d'abord.
 export async function listAccepted(pool: Pool, limit: number): Promise<AcceptedItem[]> {
   assertLimit(limit)
   return guard('listAccepted', async () => {
     const { rows } = await pool.query<AcceptedRow>(
-      // Les SMS (3.12) n'ont pas de suivi : TEM ne connaît que les e-mails (D77 n° 4).
+      // Les SMS (3.12, 3.13) n'ont pas de suivi : TEM ne connaît que les e-mails (D77 n° 4).
       `SELECT id, template, provider_id, accepted_at FROM outbox
         WHERE status = 'accepted'
-          AND template NOT IN ('booking_sms_confirmation', 'booking_sms_reminder')
+          AND template <> ALL ($2::text[])
         ORDER BY accepted_at, id
         LIMIT $1`,
-      [limit],
+      [limit, SMS_OUTBOX_TEMPLATES],
     )
     return rows.map((row) => ({
       id: row.id,

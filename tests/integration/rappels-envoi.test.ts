@@ -325,6 +325,11 @@ describe('envoi des messages d’un appel (3.12)', () => {
     assert.equal(issue, 'accepted')
     assert.equal(b.sms[0]!.to, '+32499000000')
     assert.match(b.sms[0]!.text, /^Maison Triona : nouvel appel/)
+    // Un SMS n'entre pas dans le suivi de livraison des e-mails (TEM) : aucune fausse alerte.
+    assert.ok(!(await listAccepted(pool, 50)).some((m) => m.template === 'cat_call_sms'))
+    // Appel déplacé avant l'envoi : le SMS part quand même, à l'heure actuelle de l'appel.
+    const deplace = await poserAppel({ contact: null, sequence: 1, dansMinutes: 27 * 60 })
+    assert.equal((await envoyer(b, 'cat_call_sms', deplace.id, 0)).issue, 'accepted')
     const sansNumero = await poserAppel({ contact: null, dansMinutes: 26 * 60 })
     const sansCat = await envoyer(banc({ catSmsTo: null }), 'cat_call_sms', sansNumero.id)
     assert.equal(sansCat.ligne.last_error, 'sms_disabled')
@@ -336,7 +341,7 @@ describe('envoi des messages d’un appel (3.12)', () => {
     const aujourdhui = zonedParts(new Date(), 'Europe/Brussels').date
     const mardi = addDays(aujourdhui, 7 + ((9 - isoWeekday(aujourdhui)) % 7))
     const huitHeures = zonedTimeToUtc(mardi, '08:30', 'Europe/Brussels')
-    for (const heure of ['16:00', '10:30']) {
+    for (const heure of ['16:00', '10:30', '08:00']) {
       await poserAppel({ contact: null, debut: zonedTimeToUtc(mardi, heure, 'Europe/Brussels') })
     }
     const b = banc({ recap: true, now: () => huitHeures })
@@ -346,6 +351,8 @@ describe('envoi des messages d’un appel (3.12)', () => {
     assert.equal(recaps.length, 1)
     assert.match(recaps[0]!.text, /10\u00a0h\u00a030, 16\u00a0h/)
     assert.equal(recaps[0]!.to, CONFIG.notifyTo)
+    // L'appel de 8 h, déjà commencé à 8 h 30, n'y figure pas.
+    assert.doesNotMatch(recaps[0]!.text, /8\u00a0h /)
     // Désactivé : rien.
     await admin.query("DELETE FROM outbox WHERE template = 'cat_morning_recap'")
     const sans = banc({ recap: false, now: () => huitHeures })
