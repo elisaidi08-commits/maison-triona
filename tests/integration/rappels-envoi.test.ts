@@ -24,6 +24,7 @@ const CONTACT: BookingContact = {
   phone: '+32470000000',
   locale: 'fr',
 }
+const LIEN_GESTION = 'b'.repeat(43)
 const CONFIG: EmailConfig = {
   temSecretKey: 'cle-secrete-de-test',
   temProjectId: '6f1c1c3e-2b8a-4c55-9a0f-0d3f5b2e7a41',
@@ -207,6 +208,70 @@ describe('envoi des messages d’un appel (3.12)', () => {
     assert.equal(ligne.last_error, 'past')
     assert.equal(b.mails.length, 0)
     assert.equal(await alertes(), 0)
+  })
+
+  it('confirmation : invitation REQUEST jointe et lien de gestion (3.12 C)', async () => {
+    const b = banc()
+    const appel = await poserAppel({ contact: { ...CONTACT, manageToken: LIEN_GESTION } })
+    const { issue } = await envoyer(b, 'booking_confirmation_email', appel.id)
+    assert.equal(issue, 'accepted')
+    const mail = b.mails[0]!
+    assert.ok(
+      mail.text.includes(`https://maisontriona.test/fr/contact/appel/gerer/${LIEN_GESTION}`),
+    )
+    assert.equal(mail.attachments?.length, 1)
+    // Lignes dépliées (RFC 5545 §3.1 : une ligne longue continue après « CRLF espace »).
+    const ics = Buffer.from(mail.attachments![0]!.content, 'base64')
+      .toString('utf8')
+      .replace(/\r\n /g, '')
+    assert.match(ics, /METHOD:REQUEST/)
+    assert.match(ics, new RegExp(`ATTENDEE[^\r]*:mailto:${CONTACT.email}`))
+  })
+
+  it('confirmation sans lien de gestion (appel réservé avant la 3.12 C) : abandonnée', async () => {
+    const b = banc()
+    const appel = await poserAppel()
+    const { ligne } = await envoyer(b, 'booking_confirmation_email', appel.id)
+    assert.equal(ligne.last_error, 'no_link')
+    assert.equal(await alertes(), 0)
+  })
+
+  it('annulation : invitation CANCEL, puis coordonnées effacées (D81) ; par la maison, un lien pour un nouvel appel', async () => {
+    const b = banc()
+    const parPersonne = await poserAppel({
+      statut: 'cancelled_by_guest',
+      contact: { ...CONTACT, manageToken: LIEN_GESTION },
+    })
+    const { issue } = await envoyer(b, 'booking_cancelled_email', parPersonne.id)
+    assert.equal(issue, 'accepted')
+    const ics = Buffer.from(b.mails[0]!.attachments![0]!.content, 'base64').toString('utf8')
+    assert.match(ics, /METHOD:CANCEL/)
+    const { rows } = await pool.query('SELECT contact_kms FROM bookings WHERE id = $1', [
+      parPersonne.id,
+    ])
+    assert.equal(rows[0].contact_kms, null)
+    const parMaison = await poserAppel({ statut: 'cancelled_by_house', dansMinutes: 25 * 60 })
+    await envoyer(b, 'booking_cancelled_email', parMaison.id)
+    assert.ok(b.mails[1]!.text.includes('https://maisontriona.test/fr/contact/appel'))
+  })
+
+  it('l’e-mail d’annulation ne part pas pour un appel confirmé, ni la confirmation pour un appel annulé', async () => {
+    const b = banc()
+    const confirme = await poserAppel({ contact: { ...CONTACT, manageToken: LIEN_GESTION } })
+    const annule = await poserAppel({
+      statut: 'cancelled_by_house',
+      dansMinutes: 25 * 60,
+      contact: { ...CONTACT, manageToken: LIEN_GESTION },
+    })
+    assert.equal(
+      (await envoyer(b, 'booking_cancelled_email', confirme.id)).ligne.last_error,
+      'cancelled',
+    )
+    assert.equal(
+      (await envoyer(b, 'booking_confirmation_email', annule.id)).ligne.last_error,
+      'cancelled',
+    )
+    assert.equal(b.mails.length, 0)
   })
 
   it('sans configuration SMS : le SMS est abandonné, l’e-mail du même appel part', async () => {

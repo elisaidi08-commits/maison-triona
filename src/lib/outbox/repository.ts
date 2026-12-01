@@ -21,12 +21,20 @@ export type OutboxTemplate =
 
 /** Messages programmés d'un appel (story 3.12, D77) : ils ne portent que l'appel et sa séquence. */
 export type BookingMessageTemplate =
-  'booking_reminder_email' | 'booking_sms_confirmation' | 'booking_sms_reminder'
+  | 'booking_reminder_email'
+  | 'booking_sms_confirmation'
+  | 'booking_sms_reminder'
+  | 'booking_confirmation_email'
+  | 'booking_moved_email'
+  | 'booking_cancelled_email'
 
 export const BOOKING_MESSAGE_TEMPLATES: readonly BookingMessageTemplate[] = [
   'booking_reminder_email',
   'booking_sms_confirmation',
   'booking_sms_reminder',
+  'booking_confirmation_email',
+  'booking_moved_email',
+  'booking_cancelled_email',
 ]
 
 /** Délai laissé au premier essai d'un e-mail d'accès avant que la tâche planifiée ne s'en saisisse. */
@@ -225,6 +233,7 @@ export async function enqueueBookingMessages(
 export interface BookingForMessage {
   status: string
   startsAt: Date
+  endsAt: Date
   sequence: number
   contactKms: string | null
 }
@@ -238,19 +247,34 @@ export async function readBookingForMessage(
     const { rows } = await pool.query<{
       status: string
       starts_at: Date
+      ends_at: Date
       sequence: number
       contact_kms: string | null
-    }>('SELECT status, starts_at, sequence, contact_kms FROM bookings WHERE id = $1', [bookingId])
+    }>('SELECT status, starts_at, ends_at, sequence, contact_kms FROM bookings WHERE id = $1', [
+      bookingId,
+    ])
     const row = rows[0]
     return row
       ? {
           status: row.status,
           startsAt: row.starts_at,
+          endsAt: row.ends_at,
           sequence: Number(row.sequence),
           contactKms: row.contact_kms,
         }
       : null
   })
+}
+
+/**
+ * D81 (3.12 C) : après l'e-mail d'annulation, les coordonnées de l'appel annulé s'effacent (fonction
+ * `erase_cancelled_contact`, rôle `envoi` : jamais celles d'un appel confirmé).
+ */
+export async function eraseCancelledContact(pool: Pool, bookingId: string): Promise<void> {
+  assertId(bookingId, 'Identifiant de l’appel')
+  await guard('eraseCancelledContact', () =>
+    pool.query('SELECT erase_cancelled_contact($1)', [bookingId]),
+  )
 }
 
 // E-mail d'accès d'une demande de lien (story 3.9), écrit dans la transaction qui crée le lien

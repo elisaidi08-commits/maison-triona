@@ -29,4 +29,7 @@ grant select, insert, update, delete on outbox to envoi;
 -- chiffrées, lues au moment d'envoyer ; l'adresse d'un lien vivant, pour la recopier à la
 -- réservation.
 grant select (id, status, starts_at, ends_at, sequence, contact_kms) on bookings to envoi;
+-- D81 (3.12 C) : l'envoi de l'e-mail d'annulation efface les coordonnées de l'appel annulé,
+-- par la fonction seulement (jamais celles d'un appel confirmé).
+grant execute on function erase_cancelled_contact(uuid) to envoi;
 grant execute on function link_email_kms(bytea) to envoi;

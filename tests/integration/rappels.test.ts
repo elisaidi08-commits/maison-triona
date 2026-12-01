@@ -150,14 +150,19 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     }
   })
 
-  it('une annulation efface aussitôt les coordonnées ; les rappels sont abandonnés à l’envoi', async () => {
+  it('une annulation garde les coordonnées et programme l’e-mail d’annulation (D81)', async () => {
     const { bookingId, gestion } = await reserverAvecRappels(true)
     const resultat = await cancelBookingByToken(site, { token: gestion, now: MAINTENANT })
     assert.equal(resultat, 'cancelled')
-    const { rows } = await envoi.query('SELECT status, contact_kms FROM bookings WHERE id = $1', [
+    const { rows } = await envoi.query('SELECT sequence, contact_kms FROM bookings WHERE id = $1', [
       bookingId,
     ])
-    assert.equal(rows[0].contact_kms, null)
+    assert.ok(rows[0].contact_kms, 'gardées jusqu’à l’e-mail d’annulation')
+    const { rows: messages } = await admin.query(
+      `SELECT booking_sequence FROM outbox WHERE booking_id = $1 AND template = 'booking_cancelled_email'`,
+      [bookingId],
+    )
+    assert.deepEqual(messages, [{ booking_sequence: rows[0].sequence }])
   })
 
   it('sans coordonnées chiffrées : l’appel est réservé, aucun rappel', async () => {
@@ -317,10 +322,10 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     )
     assert.deepEqual(
       rows.map((r) => r.template),
-      ['booking_reminder_email', 'booking_sms_reminder'],
+      ['booking_moved_email', 'booking_reminder_email', 'booking_sms_reminder'],
     )
     assert.equal(
-      rows[1].next_attempt_at.toISOString(),
+      rows[2].next_attempt_at.toISOString(),
       new Date(MARDI_1600.getTime() - 2 * 60 * MINUTE).toISOString(),
     )
   })

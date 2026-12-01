@@ -192,6 +192,7 @@ export async function reserverAppel(
       sms: smsChoisi,
       debut,
       maintenant,
+      lienGestion: gestion,
     },
   )
   if (preparation.statut === 'echec') journaliser('kms:failed')
@@ -242,18 +243,25 @@ export async function reserverAppel(
   redirect(managePath(locale, gestion))
 }
 
-// Story 3.12 (D77 n° 3) : premier essai du SMS de confirmation, après la réponse (`after()`), comme
+// Story 3.12 (D77 n° 3) et 3.12 C (D81) : premier essai de l'e-mail et du SMS de confirmation, après
+// la réponse (`after()`), comme
 // la notification de la 3.3. Sans configuration d'envoi, ou si l'essai échoue, la tâche planifiée le
 // reprend (toutes les 5 minutes). Ne lève jamais.
 function envoyerConfirmationSms(rappels: readonly { id: string; template: string }[]): void {
-  const confirmation = rappels.find((rappel) => rappel.template === 'booking_sms_confirmation')
-  if (!confirmation) return
+  // 3.12 C : l'e-mail de confirmation (avec l'invitation) part aussi tout de suite.
+  const confirmations = rappels.filter(
+    (rappel) =>
+      rappel.template === 'booking_confirmation_email' ||
+      rappel.template === 'booking_sms_confirmation',
+  )
+  if (confirmations.length === 0) return
   try {
     after(async () => {
       try {
         const config = emailConfigFromEnv(process.env)
         if (config === null) return
-        await sendNow(createOutboxDeps(config), confirmation.id)
+        const deps = createOutboxDeps(config)
+        for (const confirmation of confirmations) await sendNow(deps, confirmation.id)
       } catch {
         journaliser('failed:after')
       }
