@@ -148,7 +148,9 @@ Opacité minimale d'un voile pour garantir le contraste **quelle que soit l'imag
 | Token | Valeur | Statut |
 |---|---|---|
 | `--font-display` | **Plus Jakarta Sans**, Regular 400 / Medium 500 (`src/fonts/plus-jakarta-sans.woff2`, 15 ko) | **D76, validée par Cat le 20/11/2026** |
-| `--font-text` | **Inter**, Regular 400 à SemiBold 600, taille optique fixée à 14 (`src/fonts/inter.woff2`, 24 ko) | **D76, validée par Cat le 20/11/2026** |
+| `--font-text` | **Manrope**, Regular 400 / Medium 500 (`src/fonts/manrope.woff2`, 19,5 ko) | **D79, Sady, 01/12/2026** (à présenter à Cat) |
+
+**D79** (01/12/2026) : le site reprend la typographie de la **maquette Figma** : Plus Jakarta Sans pour les titres (inchangé) et **Manrope** pour le texte, à la place d'Inter. **34 ko préchargés** (15 + 19,5) au lieu de 39. Tailles inchangées : le corps et les petits textes restent à **18 px** (17 et 14 px dans la maquette ; Sady, 01/12/2026 : garder 18 px minimum). Inter (`src/fonts/inter.woff2`) est gardé pour revenir à D76.
 
 **D76** remplace le kit Garamond de D50 (Cormorant Garamond et EB Garamond, gardés dans `src/fonts/` pour revenir en arrière) : **39 ko préchargés** au lieu de 56 ko, repli Arial ajusté. Le paragraphe suivant décrit le kit Garamond (historique). Les deux fichiers sont produits par `scripts/polices-kit.py` (polices variables réduites à leur plage de graisses, sous-ensemble latin du français, woff2) : **56 ko préchargés** (24,1 + 32,2 ko) pour un budget de 80 ko. Le sous-ensemble contient le trait d'union insécable U+2011 depuis la story 2.15 (« vous‑même », « e‑mail » ne passent plus par une police de secours ni ne se coupent en fin de ligne). Licences OFL dans `src/fonts/`. Newsreader et Manrope ne servent plus (Newsreader reste sur le banc d'essai `/demo`).
 
@@ -177,7 +179,7 @@ Si Satoshi devait revenir : `next/font/local` avec les WOFF2 fournis **tels quel
 
 ### 3.2 Échelle
 
-> **D76 (20/11/2026, validée par Cat)** : échelle de la maquette Figma, en Plus Jakarta Sans Medium (titres) et Inter (texte). Valeurs de `src/styles/tokens.css`, en px à 390 / 834 / 1440 :
+> **D79 (01/12/2026)** : échelle de la maquette Figma (D76), avec ses polices : Plus Jakarta Sans Medium (titres) et Manrope (texte, Inter de D76 à D79). Valeurs de `src/styles/tokens.css`, en px à 390 / 834 / 1440 :
 >
 > | Token | Famille / graisse | 390 | 834 | 1440 | Interligne | Interlettrage |
 > |---|---|---|---|---|---|---|
@@ -185,14 +187,14 @@ Si Satoshi devait revenir : `next/font/local` avec les WOFF2 fournis **tels quel
 > | `display-xl` | Plus Jakarta Sans Medium | 40 | 54 | 72 | 1.05 | −0.02em |
 > | `display-l` | Plus Jakarta Sans Medium | 34 | 43 | 56 | 1.1 | −0.015em |
 > | `title-h2` | Plus Jakarta Sans Medium | 30 | 36 | 44 | 1.17 | −0.01em |
-> | `title-h3` | Inter Medium | 20 | 22 | 24 | 1.33 | 0 |
-> | `choix` | Inter Medium | 19 | 19 | 20 | 1.4 | 0 |
-> | `body-l` | Inter Regular | 18 | 19 | 20 | 1.6 | 0 |
-> | `body` | Inter Regular | **18** | **18** | **18** | 1.65 | 0 |
-> | `body-s` | Inter Regular | 18 | 18 | 18 | 1.6 | 0 (remonté de 16 à 18 px, Sady, 20/11/2026 : jamais sous 18 px) |
-> | `label` | Inter Medium, capitales | 13 | 13 | 13 | 1.3 | +0.12em |
-> | `label-l` | Inter Medium, capitales | 14 | 14 | 14 | 1.5 | +0.12em |
-> | `nav` | Inter Medium | 16 | 16 | 16 | 1.4 | 0 |
+> | `title-h3` | Manrope Medium | 20 | 22 | 24 | 1.33 | 0 |
+> | `choix` | Manrope Medium | 19 | 19 | 20 | 1.4 | 0 |
+> | `body-l` | Manrope Regular | 18 | 19 | 20 | 1.6 | 0 |
+> | `body` | Manrope Regular | **18** | **18** | **18** | 1.65 | 0 |
+> | `body-s` | Manrope Regular | 18 | 18 | 18 | 1.6 | 0 (remonté de 16 à 18 px, Sady, 20/11/2026 : jamais sous 18 px) |
+> | `label` | Manrope Medium, capitales | 13 | 13 | 13 | 1.3 | +0.12em |
+> | `label-l` | Manrope Medium, capitales | 14 | 14 | 14 | 1.5 | +0.12em |
+> | `nav` | Manrope Medium | 16 | 16 | 16 | 1.4 | 0 |
 >
 > Le tableau qui suit est l'échelle du kit Garamond (D50), gardée comme historique.
 
