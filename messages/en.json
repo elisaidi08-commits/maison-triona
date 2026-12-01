@@ -539,11 +539,18 @@
         "title": "When you arrange a call",
         "paragraphs": [
           "You may also arrange a call with us. The house sends you a personal link, valid for 48 hours, to choose your time; no account or cookie is needed.",
-          "To receive this link, you give us your email address. It is used only to send it to you: our email provider receives it and keeps a record of it for as long as our sending domain is active. We do not keep it: a fingerprint, which does not reveal it, stays with the link until it is erased, to cancel an earlier link; another, kept for 24 hours at most, limits repeated requests (three a day at most).",
-          "We then keep your name, your number, the language and time you chose and, if you wish to say, how you heard of the house. We never leave a voicemail.",
+          "To receive this link, you give us your email address. It is used to send you the link and then, if you arrange a call, to write to you about it. Our email provider receives it and keeps a record of it for as long as our sending domain is active. We keep it encrypted until you choose your time, or until the link is no longer valid. A fingerprint, which does not reveal it, stays with the link until the link is erased, to cancel an earlier link; another, kept for 24 hours at most, limits repeated requests (three a day at most).",
+          "If you arrange a call, we keep your name, your number, the language and time you chose, whether or not you wish to receive text messages and, if you would like to say, how you heard of the house. We never leave a voicemail.",
           "This information is encrypted as soon as it arrives, like an enquiry: only the house can read it. Only the time and the status of the call remain readable, so that the same time is never offered twice.",
-          "Once the call is arranged, the page offers you a file to add to your calendar; it contains neither your name nor your number."
-        ]
+          "So that we can write to you, we also keep your email address, the language of the call and the management link described below, encrypted with a key that our server uses each time a message is sent; your number too, if you chose text messages. They are erased shortly after the call, or after it is cancelled.",
+          "Once the call is arranged, the confirmation page, then our email, give you a second personal link: it lets you see the day and time of the call again, rearrange it or cancel it, and remains valid until the end of the call. On the page this link opens, a file lets you add the call to your calendar; after a rearrangement, a new file updates it and, after a cancellation, another removes it from your calendar. These files contain neither your name nor your number.",
+          "We then write to you:"
+        ],
+        "items": [
+          "By email: a confirmation, then a message if the call is rearranged or cancelled, by you or by the house, and a reminder the day before at 5 pm (Brussels time), if the call was arranged before then. These emails give the day and time of the call and, while it is still to come, its management link. The confirmation, rearrangement and cancellation emails include an invitation for your calendar, which carries your email address. Our email provider keeps your address and the subject line of each message for as long as our sending domain is active.",
+          "By text message, only if you tick the box provided, which is not ticked in advance: a confirmation straight away, then a reminder two hours before the call. Each text message gives only the name of the house, the time of the call and, in the confirmation, its day; it never contains a link, and refers you to our email to rearrange or cancel. Our text message provider, seven, receives your number and this text."
+        ],
+        "after": ["Our emails and text messages never say which service you are interested in."]
       },
       {
         "id": "protection",
@@ -592,7 +599,7 @@
           },
           {
             "term": "Scaleway SAS (France)",
-            "value": "Enquiry vault and sending of emails, in France."
+            "value": "Vault for enquiries and calls, encryption key for the contact details we keep in order to write to you, and sending of emails; all in France."
           },
           {
             "term": "Upstash Inc. (United States)",
@@ -601,6 +608,10 @@
           {
             "term": "Plausible Insights OÜ (Estonia)",
             "value": "Audience measurement as totals, without cookies; data hosted in Germany."
+          },
+          {
+            "term": "seven communications GmbH & Co. KG (Germany)",
+            "value": "Sending of text messages about your call, only if you ask for them; servers in Germany."
           },
           {
             "term": "House mailbox",
@@ -612,7 +623,8 @@
         "id": "transfers",
         "title": "Outside the European Union",
         "paragraphs": [
-          "Netlify and Upstash are American companies. Netlify’s functions run in the United States; Upstash’s data, processed on European servers, may be accessible from the United States."
+          "Netlify and Upstash are American companies. Netlify’s functions run in the United States; Upstash’s data, processed on European servers, may be accessible from the United States.",
+          "If you choose text messages and your number is from Switzerland or Monaco, our text message provider hands the message to the mobile operator in that country, so that it reaches you."
         ]
       },
       {
@@ -620,11 +632,15 @@
         "title": "How long we keep your information",
         "items": [
           "Your enquiry: for as long as we are in touch, then it is erased. You may ask us to erase it sooner.",
-          "Your call: the same length of time as an enquiry. Personal links are erased two days after they expire, or after the call they were used to arrange.",
+          "Your call: the same length of time as an enquiry. If it is cancelled, by you or by the house, we erase your name, your number, the language, your choice about text messages and how you heard of the house once the planned time of the call has passed, by the following day at the latest. Only the time and the status of the call then remain, with nothing that identifies you, until the end of that period.",
+          "The contact details kept to write to you (email address, language of the call, number if you chose text messages, management link): erased within two days of the call. If the call is cancelled, they are erased as soon as the cancellation email has been sent, and by the day after the planned time at the latest.",
+          "The email address entered to receive the link: kept encrypted until you choose your time, or until the link is no longer valid, then erased by the following day at the latest.",
+          "Personal links: the link to choose your time is valid for 48 hours; the management link, until the end of the call. Each is erased within three days of ceasing to be valid.",
           "Backups: an erased enquiry may remain there for 7 days before it disappears; its content stays encrypted.",
           "Our host’s logs: at least one day [TO BE CONFIRMED: Netlify retention].",
           "Protection against abusive submissions: 24 hours at most.",
-          "Email sending logs: [À CONFIRMER selon le fournisseur]",
+          "Sending records at our email provider: your address and the subject line of each message, for as long as our sending domain is active.",
+          "Sending records at our text message provider: [À CONFIRMER : durée chez seven]",
           "The vault access log: [À DÉFINIR]",
           "Our email correspondence: [À DÉFINIR]"
         ]
@@ -653,8 +669,11 @@
         "items": [
           "Our host, Netlify, is an American company, and the servers that receive your enquiry are in the United States. Your enquiry passes through them in readable form until it is encrypted; we do not store it there. Like any American company, Netlify may be required by American law to hand over data.",
           "An erased enquiry remains in the backups for up to 7 days; its content stays encrypted.",
-          "The personal booking link appears in our host’s logs. It is only valid for 48 hours; once the call is arranged, it only serves to see the confirmation again, until the call.",
-          "This link is sent to the address entered to receive it, and we cannot check that it is yours. If it reaches you without your having asked for it, simply ignore it: it expires on its own after 48 hours."
+          "Your personal links appear in our host’s logs. The link to choose your time is only valid for 48 hours. The management link remains valid until the end of the call, sometimes several weeks: during that time, anyone reading these logs could see the day and time of your call, rearrange it or cancel it, but never see your name or your number. This link also appears in our emails.",
+          "The link to choose your time is sent to the address entered to receive it, and we cannot check that it is yours. If it reaches you without your having asked for it, simply ignore it: it expires on its own after 48 hours. We keep this address encrypted until the link expires, then erase it.",
+          "To write to you, our server, at our host in the United States, must be able to read your email address and, if you chose text messages, your number. They are kept encrypted, but if our server were compromised, they could be read until they are erased.",
+          "Our emails and text messages carry the name of the house: in a shared inbox or on a lock screen, they show that you are in touch with us, never the service you are interested in.",
+          "Once the call is arranged, the site does not let you opt out of text messages. In Belgium, where they are sent from a short code, a “STOP” reply only reaches us if our provider passes it on. To stop receiving them, write to us."
         ]
       },
       {
