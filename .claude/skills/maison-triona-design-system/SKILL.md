@@ -28,9 +28,9 @@ Source complète : `docs/design-tokens.md` et `docs/art-direction.md`. En cas d'
 | `text-display-xl` | Titre du hero (72 px desktop → 40 px mobile) | Plus Jakarta Sans Medium |
 | `text-display-l` | Titre de page (56 → 34 px) | Plus Jakarta Sans Medium |
 | `text-title-h2` | Titre de section (44 → 30 px) | Plus Jakarta Sans Medium |
-| `text-title-h3` | Titre de ligne (services, 24 → 20 px) | Inter Medium |
-| `text-body-l` / `text-body` / `text-body-s` | Textes (20 → 18 px ; 18 px ; 18 px) | Inter Regular |
-| `text-label` | Label capitales, +0,12 em, 13 px | Inter Medium |
+| `text-title-h3` | Titre de ligne (services, 24 → 20 px) | Manrope Medium |
+| `text-body-l` / `text-body` / `text-body-s` | Textes (20 → 18 px ; 18 px ; 18 px) | Manrope Regular |
+| `text-label` | Label capitales, +0,12 em, 13 px | Manrope Medium |
 
 Règles (D76, typographie validée par Cat le 20/11/2026) : display en Medium, jamais en Bold ; un seul titre display par écran ; pas d'italique (sauf arbitrage Q4) ; **corps 18 px, jamais sous 18 px** (petits textes compris) ; colonne de lecture `max-w-measure` (640 px).
 
