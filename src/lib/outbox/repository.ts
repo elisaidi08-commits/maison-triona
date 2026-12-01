@@ -482,7 +482,14 @@ export async function recordDelivery(
 export async function purgeOutbox(pool: Pool, before: Date): Promise<number> {
   assertDate(before, 'Date de purge')
   return guard('purgeOutbox', async () => {
-    const { rowCount } = await pool.query('DELETE FROM outbox WHERE created_at < $1', [before])
+    // Seulement les messages terminés : un rappel programmé pour un appel lointain (horizon jusqu'à
+    // 90 jours) reste en attente plus de 30 jours et ne doit pas disparaître avant de partir
+    // (relecture sécurité de la 3.12 C). Un message bloqué en attente finit en échec
+    // (`failExhausted`), puis purgé.
+    const { rowCount } = await pool.query(
+      "DELETE FROM outbox WHERE created_at < $1 AND status <> 'pending'",
+      [before],
+    )
     return rowCount ?? 0
   })
 }

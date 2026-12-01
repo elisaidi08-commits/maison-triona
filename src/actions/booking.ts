@@ -167,7 +167,8 @@ export async function reserverAppel(
     journaliser('rejected:link')
     redirect(bookingPath(locale, jeton))
   }
-  // Lien de gestion de l'appel, déduit du lien d'accès : jamais conservé, jamais journalisé.
+  // Lien de gestion de l'appel, déduit du lien d'accès : jamais journalisé ; conservé seulement
+  // chiffré par la clé serveur avec les coordonnées (`contact_kms`, D81).
   const gestion = deriveManageToken(jeton, secret)
   if (lien === 'booked') {
     journaliser('already-booked')
@@ -237,7 +238,7 @@ export async function reserverAppel(
       break
     case 'booked':
       journaliser('booked')
-      envoyerConfirmationSms(preparation.rappels)
+      envoyerConfirmations(preparation.rappels)
       break
   }
   redirect(managePath(locale, gestion))
@@ -247,7 +248,7 @@ export async function reserverAppel(
 // la réponse (`after()`), comme
 // la notification de la 3.3. Sans configuration d'envoi, ou si l'essai échoue, la tâche planifiée le
 // reprend (toutes les 5 minutes). Ne lève jamais.
-function envoyerConfirmationSms(rappels: readonly { id: string; template: string }[]): void {
+function envoyerConfirmations(rappels: readonly { id: string; template: string }[]): void {
   // 3.12 C : l'e-mail de confirmation (avec l'invitation) part aussi tout de suite.
   const confirmations = rappels.filter(
     (rappel) =>

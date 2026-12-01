@@ -845,8 +845,7 @@ export async function moveBooking(
           // 3.12 : les rappels du nouveau créneau, à la nouvelle séquence ; ceux de l'ancien sont
           // abandonnés à l'envoi (séquence dépassée). Les coordonnées restent (même appel).
           await scheduleRemindersAfterMove(client, result.call.id, input.now)
-          // 3.3 / 3.12 : message de déplacement à la personne et invitation mise à jour à Cat
-          // (boîte d'envoi), ici aussi.
+          // Invitation mise à jour chez Cat : avec ses notifications (3.13).
         }
         return result
       }),

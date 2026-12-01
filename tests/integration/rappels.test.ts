@@ -345,6 +345,40 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     assert.equal(rows[0].contact_kms, null)
   })
 
+  it('droits (3.12 C) : pas d’annulation forgée, pas de déplacement à la séquence 0, effacement réservé à envoi', async () => {
+    const { bookingId } = await reserverAvecRappels(true)
+    const programmer = (pool: pg.Pool, template: string) =>
+      pool.query('SELECT enqueue_booking_message($1, $2, $3, 0) AS ok', [
+        randomUUID(),
+        template,
+        bookingId,
+      ])
+    // Un e-mail d'annulation pour un appel confirmé : refusé, par le site public comme par le coffre.
+    await assert.rejects(programmer(site, 'booking_cancelled_email'), CONTROLE)
+    await assert.rejects(programmer(coffre, 'booking_cancelled_email'), CONTROLE)
+    // Un e-mail de déplacement à la séquence 0 (aucun déplacement) : rien.
+    const { rows: deplacement } = await programmer(site, 'booking_moved_email')
+    assert.equal(deplacement[0].ok, false)
+    // L'effacement après annulation : au seul rôle envoi, et jamais pour un appel confirmé.
+    const { rows: droits } = await admin.query(
+      `SELECT r AS role, has_function_privilege(r, 'erase_cancelled_contact(uuid)', 'execute') AS peut
+         FROM unnest(ARRAY['site_public', 'coffre', 'envoi']) AS r ORDER BY r`,
+    )
+    assert.deepEqual(droits, [
+      { role: 'coffre', peut: false },
+      { role: 'envoi', peut: true },
+      { role: 'site_public', peut: false },
+    ])
+    const { rows: efface } = await envoi.query('SELECT erase_cancelled_contact($1) AS ok', [
+      bookingId,
+    ])
+    assert.equal(efface[0].ok, false)
+    const { rows: reste } = await envoi.query('SELECT contact_kms FROM bookings WHERE id = $1', [
+      bookingId,
+    ])
+    assert.ok(reste[0].contact_kms)
+  })
+
   it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {
     const maintenant = new Date()
     const poser = async (fin: Date, statut: string) => {
