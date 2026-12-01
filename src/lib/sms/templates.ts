@@ -76,7 +76,12 @@ function formatSlot(startsAt: Date, locale: SmsLocale): { date: string; time: st
   const hour = String(Number(parts.hour))
   return {
     date: `${parts.weekday} ${parts.day}/${parts.month}`,
-    time: locale === 'fr' ? `${hour} h ${parts.minute}` : `${hour}:${parts.minute}`,
+    time:
+      locale === 'en'
+        ? `${hour}:${parts.minute}`
+        : parts.minute === '00'
+          ? `${hour} h`
+          : `${hour} h ${parts.minute}`,
   }
 }
 

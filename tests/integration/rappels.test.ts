@@ -95,6 +95,7 @@ async function reserverAvecRappels(sms: boolean) {
     bookingId,
     contactKms,
     reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms }),
+    catSms: true,
   })
   assert.equal(resultat.status, 'booked')
   return { bookingId, acces, gestion: deriveManageToken(acces, SECRET) }
@@ -132,7 +133,7 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     ])
     assert.deepEqual(await openBookingContact(cle, bookingId, rows[0].contact_kms), CONTACT)
     const { rows: messages } = await admin.query(
-      'SELECT template, booking_id, booking_sequence, next_attempt_at FROM outbox ORDER BY next_attempt_at',
+      "SELECT template, booking_id, booking_sequence, next_attempt_at FROM outbox WHERE template NOT LIKE 'cat_%' ORDER BY next_attempt_at",
     )
     assert.deepEqual(
       messages.map((m) => m.template),
@@ -186,8 +187,13 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
       reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms: false }),
     })
     assert.equal(resultat.status, 'booked')
-    const { rows } = await admin.query('SELECT count(*)::int AS n FROM outbox')
-    assert.equal(rows[0].n, 0)
+    // Aucun message à la personne ; l'e-mail à Cat part quand même (options de la 3.13) ; sans
+    // SMS configuré (`catSms` absent), aucun SMS à Cat n'entre dans la boîte d'envoi.
+    const { rows } = await admin.query('SELECT template FROM outbox ORDER BY template')
+    assert.deepEqual(
+      rows.map((r) => r.template),
+      ['cat_call_email'],
+    )
   })
 
   it('droits : seul le rôle envoi lit les coordonnées chiffrées', async () => {
@@ -317,13 +323,20 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     assert.equal(resultat.status, 'moved')
     const { rows } = await admin.query(
       `SELECT template, booking_sequence, next_attempt_at FROM outbox
-        WHERE booking_id = $1 AND booking_sequence = 1 ORDER BY next_attempt_at`,
+        WHERE booking_id = $1 AND booking_sequence = 1 AND template NOT LIKE 'cat_%'
+        ORDER BY next_attempt_at`,
       [bookingId],
     )
     assert.deepEqual(
       rows.map((r) => r.template),
       ['booking_moved_email', 'booking_reminder_email', 'booking_sms_reminder'],
     )
+    // Cat : son invitation mise à jour (options de la 3.13).
+    const { rows: cat } = await admin.query(
+      "SELECT template FROM outbox WHERE booking_id = $1 AND booking_sequence = 1 AND template LIKE 'cat_%'",
+      [bookingId],
+    )
+    assert.deepEqual(cat, [{ template: 'cat_call_email' }])
     assert.equal(
       rows[2].next_attempt_at.toISOString(),
       new Date(MARDI_1600.getTime() - 2 * 60 * MINUTE).toISOString(),
@@ -377,6 +390,61 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
       bookingId,
     ])
     assert.ok(reste[0].contact_kms)
+  })
+
+  it('messages à Cat (3.13) : sans coordonnées de la personne ; SMS à la réservation seulement', async () => {
+    const { bookingId, gestion } = await reserverAvecRappels(false)
+    const programmer = (template: string, sequence: number) =>
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4) AS ok', [
+        randomUUID(),
+        template,
+        bookingId,
+        sequence,
+      ])
+    // Déjà programmés à la réservation : la base ne les accepte pas deux fois.
+    assert.equal((await programmer('cat_call_email', 0)).rows[0].ok, false)
+    assert.equal((await programmer('cat_call_sms', 0)).rows[0].ok, false)
+    const MARDI_1600 = zonedTimeToUtc(MARDI, '16:00', FUSEAU)
+    await moveBookingByToken(site, { token: gestion, start: MARDI_1600, now: MAINTENANT })
+    // Après un déplacement : l'e-mail à Cat est programmé, pas de SMS.
+    assert.equal((await programmer('cat_call_sms', 1)).rows[0].ok, false)
+  })
+
+  it('messages à Cat (3.13) : la base refuse un appel clos, un « nouvel appel » ancien, un doublon', async () => {
+    const { bookingId } = await reserverAvecRappels(false)
+    const programmer = (template: string, sequence: number) =>
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4) AS ok', [
+        randomUUID(),
+        template,
+        bookingId,
+        sequence,
+      ])
+    await admin.query('DELETE FROM outbox')
+    // Réservé il y a plus de dix minutes : plus de « nouvel appel » ni de SMS.
+    await insererHorsGardes(
+      admin,
+      "UPDATE bookings SET created_at = now() - interval '11 minutes' WHERE id = $1",
+      [bookingId],
+    )
+    assert.equal((await programmer('cat_call_email', 0)).rows[0].ok, false)
+    assert.equal((await programmer('cat_call_sms', 0)).rows[0].ok, false)
+    // Appel clos (fait, pas de réponse) : refusé.
+    for (const statut of ['done', 'no_answer']) {
+      await insererHorsGardes(admin, 'UPDATE bookings SET status = $2 WHERE id = $1', [
+        bookingId,
+        statut,
+      ])
+      await assert.rejects(programmer('cat_call_email', 0), { code: '23514' }, statut)
+    }
+    // Annulé : une seule fois par séquence.
+    await insererHorsGardes(
+      admin,
+      "UPDATE bookings SET status = 'cancelled_by_guest', sequence = 1 WHERE id = $1",
+      [bookingId],
+    )
+    assert.equal((await programmer('cat_call_email', 1)).rows[0].ok, true)
+    assert.equal((await programmer('cat_call_email', 1)).rows[0].ok, false)
+    await assert.rejects(programmer('cat_call_sms', 1), { code: '23514' })
   })
 
   it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {

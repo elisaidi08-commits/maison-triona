@@ -4,7 +4,7 @@ import { getEnvoiPool } from '../db/pool.ts'
 import type { EmailConfig } from '../email/config.ts'
 import { createTemTransport } from '../email/tem.ts'
 import { serverKeyFromEnv } from '../kms/server.ts'
-import { readSmsConfig } from '../sms/config.ts'
+import { readCatSmsTo, readSmsConfig } from '../sms/config.ts'
 import { createSevenTransport } from '../sms/seven.ts'
 import type { OutboxDeps } from './process.ts'
 
@@ -31,6 +31,15 @@ function smsFromEnv(env: Record<string, string | undefined>): OutboxDeps['sms'] 
 //   réponse du prestataire ni un message d'erreur.
 // Imports relatifs seulement : testé par node --test.
 
+// Options de la 3.13 (D84) : numéro de Cat ; invalide, coupé (aucun SMS à Cat).
+function catSmsToFromEnv(env: Record<string, string | undefined>): string | null {
+  try {
+    return readCatSmsTo(env)
+  } catch {
+    return null
+  }
+}
+
 export function createOutboxDeps(
   config: EmailConfig,
   env: Record<string, string | undefined> = process.env,
@@ -47,5 +56,7 @@ export function createOutboxDeps(
     log: (status, id) => console.info(`[envoi] ${status} ${id}`),
     serverKey: serverKeyFromEnv(env),
     sms: smsFromEnv(env),
+    catSmsTo: catSmsToFromEnv(env),
+    recapEnabled: env.BOOKING_CAT_RECAP?.trim() === 'true',
   }
 }

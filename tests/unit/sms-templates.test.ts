@@ -142,4 +142,11 @@ describe('renderCatSms', () => {
       'Maison Triona : nouvel appel mercredi 25/11 à 16 h 30.',
     )
   })
+
+  it('écrit une heure pile « 16 h », comme les e-mails', () => {
+    assert.equal(
+      renderCatSms({ startsAt: new Date('2026-11-25T15:00:00Z') }),
+      'Maison Triona : nouvel appel mercredi 25/11 à 16 h.',
+    )
+  })
 })

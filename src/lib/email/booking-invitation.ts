@@ -46,3 +46,36 @@ export function bookingInvitation(input: {
     content: Buffer.from(ics, 'utf8').toString('base64'),
   }
 }
+
+/**
+ * Options de la 3.13 (D84) : l'invitation dans l'agenda de Cat (UID `<id>-host@`, distinct de celui
+ * de la personne). Titre neutre ; description = le lien vers l'appel dans le coffre (spec §3.3), qui
+ * demande sa connexion : Google ne reçoit que le titre, l'heure et ce lien.
+ */
+export function catInvitation(input: {
+  bookingId: string
+  start: Date
+  end: Date
+  sequence: number
+  attendee: string
+  callUrl: string
+  method: 'REQUEST' | 'CANCEL'
+  now: Date
+}): EmailAttachment {
+  const ics = buildIcs({
+    uid: bookingUid(input.bookingId, 'host'),
+    start: input.start,
+    end: input.end,
+    stamp: input.now,
+    summary: INVITATION_TEXTS.fr.summary,
+    description: input.callUrl,
+    sequence: input.sequence,
+    method: input.method,
+    attendee: input.attendee,
+  })
+  return {
+    name: 'appel.ics',
+    type: 'text/calendar',
+    content: Buffer.from(ics, 'utf8').toString('base64'),
+  }
+}
