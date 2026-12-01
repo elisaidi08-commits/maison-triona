@@ -84,7 +84,8 @@ revoke all on function
   book_slot_as_guest(uuid, bytea, timestamptz, timestamptz, timestamptz, text, bytea, bytea, text)
   from public;
 
--- Effacement des coordonnées (conservation, rôle `coffre`, qui ne lit jamais ces colonnes) :
+-- Effacement des coordonnées (conservation, rôle `coffre`, qui ne lit jamais ces colonnes ; la date
+-- passée est bornée par l'heure de la base : rien ne s'efface en avance) :
 --   - appel tenu ou confirmé : 24 heures après sa fin (dernier message passé) ;
 --   - appel annulé : à la fin du créneau d'origine, comme son contenu scellé (D78) ;
 --   - adresse d'un lien : dès qu'il est consommé, annulé ou expiré.
@@ -100,14 +101,14 @@ begin
      set contact_kms = null
    where contact_kms is not null
      and (
-       (status in ('cancelled_by_guest', 'cancelled_by_house') and ends_at <= p_now)
-       or ends_at + interval '24 hours' <= p_now
+       (status in ('cancelled_by_guest', 'cancelled_by_house') and ends_at <= least(p_now, now()))
+       or ends_at + interval '24 hours' <= least(p_now, now())
      );
   get diagnostics contacts = row_count;
   update public.booking_tokens
      set email_kms = null
    where email_kms is not null
-     and (used_at is not null or revoked_at is not null or expires_at <= p_now);
+     and (used_at is not null or revoked_at is not null or expires_at <= least(p_now, now()));
   get diagnostics link_emails = row_count;
   return next;
 end;
@@ -136,36 +137,89 @@ $$;
 revoke all on function link_email_kms(bytea) from public;
 
 -- Programmation d'un message d'appel (site public à la réservation, coffre au déplacement par Cat).
--- Ni l'un ni l'autre n'écrit `next_attempt_at` directement (garde-fou de la 3.3 : le site public ne
--- choisit jamais l'heure d'un message, il ne pourrait pas retarder une notification) : la fonction
--- n'accepte qu'un gabarit d'appel, pour un appel confirmé, à sa séquence actuelle, à une heure qui
--- n'est pas après son début. Un appel sans coordonnées chiffrées (réservé sans clé serveur) : rien,
--- sans erreur (un déplacement reprogramme sans savoir si l'appel a des rappels).
+-- L'appelant ne choisit QUE le gabarit (relecture sécurité du 01/12/2026) : l'heure est calculée ici
+-- depuis l'appel (D77 : e-mail la veille à 17 h, heure de Bruxelles ; SMS de rappel deux heures
+-- avant ; SMS de confirmation tout de suite, seulement pour un appel qui vient d'être réservé), un
+-- message dont l'heure est passée n'est pas programmé, et un même message (appel, séquence,
+-- gabarit) ne l'est qu'une fois (index unique). Un appel sans coordonnées chiffrées : rien. Rend
+-- vrai si le message est programmé. Ni le site public ni le coffre n'écrivent l'heure d'un message.
+create unique index outbox_booking_message_once
+  on outbox (booking_id, booking_sequence, template) where booking_id is not null;
+
 create function enqueue_booking_message(
-  p_id uuid, p_template text, p_booking uuid, p_sequence integer, p_send_at timestamptz
-) returns void
+  p_id uuid, p_template text, p_booking uuid, p_sequence integer
+) returns boolean
 language plpgsql
 security definer
 set search_path = pg_catalog, pg_temp
 as $$
 declare
   appel record;
+  heure timestamptz;
+  ajoute integer;
 begin
   if p_template not in ('booking_reminder_email', 'booking_sms_confirmation', 'booking_sms_reminder') then
     raise exception 'Gabarit d’appel inconnu' using errcode = 'check_violation';
   end if;
-  select b.status, b.sequence, b.starts_at, b.contact_kms is not null as joignable into appel
+  select b.status, b.sequence, b.starts_at, b.created_at, b.contact_kms is not null as joignable
+    into appel
     from public.bookings as b
    where b.id = p_booking;
-  if not found or appel.status <> 'confirmed' or appel.sequence <> p_sequence
-     or p_send_at > appel.starts_at then
+  if not found or appel.status <> 'confirmed' or appel.sequence <> p_sequence then
     raise exception 'Message d’appel refusé' using errcode = 'check_violation';
   end if;
   if not appel.joignable then
-    return;
+    return false;
+  end if;
+  if p_template = 'booking_reminder_email' then
+    heure := ((date(appel.starts_at at time zone 'Europe/Brussels') - 1) + time '17:00')
+             at time zone 'Europe/Brussels';
+  elsif p_template = 'booking_sms_reminder' then
+    heure := appel.starts_at - interval '2 hours';
+  else
+    -- Confirmation : seulement à la réservation (séquence 0, appel créé il y a moins de 10 minutes).
+    if appel.sequence <> 0 or appel.created_at < now() - interval '10 minutes' then
+      return false;
+    end if;
+    heure := now();
+  end if;
+  if heure < now() - interval '1 minute' or heure >= appel.starts_at then
+    return false;
   end if;
   insert into public.outbox (id, template, booking_id, booking_sequence, next_attempt_at)
-  values (p_id, p_template, p_booking, p_sequence, p_send_at);
+  values (p_id, p_template, p_booking, p_sequence, heure)
+  on conflict (booking_id, booking_sequence, template) where booking_id is not null do nothing;
+  get diagnostics ajoute = row_count;
+  return ajoute = 1;
 end;
 $$;
-revoke all on function enqueue_booking_message(uuid, text, uuid, integer, timestamptz) from public;
+revoke all on function enqueue_booking_message(uuid, text, uuid, integer) from public;
+
+-- Annulation (relecture sécurité du 01/12/2026) : les coordonnées n'ont plus d'usage, aucun message
+-- ne part après une annulation ; elles s'effacent dans la même instruction, sous tout rôle. Le
+-- contenu scellé, que Cat lit encore, suit D78 (fin du créneau d'origine). Un déplacement les garde
+-- (même appel, nouveaux rappels).
+create function bookings_cancel_erases_contact() returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  if new.status in ('cancelled_by_guest', 'cancelled_by_house') then
+    new.contact_kms := null;
+  end if;
+  return new;
+end;
+$$;
+create trigger bookings_cancel_erases_contact
+  before update of status on bookings
+  for each row execute function bookings_cancel_erases_contact();
+
+-- Lien annulé par une nouvelle demande (3.9, 0011) : son adresse gardée s'efface en même temps.
+create or replace function revoke_live_access_links(cible bytea) returns void
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  update booking_tokens set revoked_at = now(), email_kms = null
+   where email_hmac = cible and purpose = 'access' and used_at is null and revoked_at is null;
+$$;

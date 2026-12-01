@@ -232,6 +232,8 @@ async function sendBookingItem(
   const appel = await readBookingForMessage(pool, item.bookingId)
   if (appel === null || appel.status !== 'confirmed') return abandonner('cancelled')
   if (appel.sequence !== item.bookingSequence) return abandonner('stale')
+  // Après le début de l'appel, un rappel n'a plus de sens (reprises comprises).
+  if (deps.now().getTime() >= appel.startsAt.getTime()) return abandonner('past')
   if (appel.contactKms === null) return abandonner('no_contact')
   const cle = deps.serverKey ?? null
   if (cle === null) return echouer('kms_disabled')

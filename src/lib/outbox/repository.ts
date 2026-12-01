@@ -193,31 +193,29 @@ export async function enqueueNotification(
 }
 
 // Messages programmés d'un appel (story 3.12), écrits dans la transaction qui réserve ou déplace
-// l'appel (rôle `site_public` ou `coffre`) : un gabarit, l'appel, sa séquence et l'heure d'envoi,
-// aucune coordonnée (elles sont lues au moment d'envoyer). Sans RETURNING.
+// l'appel (rôle `site_public` ou `coffre`) : un gabarit, l'appel et sa séquence, aucune coordonnée
+// (elles sont lues au moment d'envoyer). L'heure est calculée par la base, jamais fournie ici.
 export async function enqueueBookingMessages(
   client: PoolClient,
   bookingId: string,
   sequence: number,
-  messages: readonly { id: string; template: BookingMessageTemplate; sendAt: Date }[],
+  messages: readonly { id: string; template: BookingMessageTemplate }[],
 ): Promise<void> {
   assertId(bookingId, 'Identifiant de l’appel')
   if (!Number.isInteger(sequence) || sequence < 0) throw new RangeError('Séquence invalide')
   for (const message of messages) {
     assertId(message.id, 'Identifiant du message')
-    assertDate(message.sendAt, 'Heure d’envoi')
     if (!BOOKING_MESSAGE_TEMPLATES.includes(message.template)) {
       throw new RangeError('Gabarit invalide')
     }
-    // Fonction de la base (0015) : gabarit d'appel, appel confirmé à cette séquence, heure pas
-    // après son début ; ni le site public ni le coffre n'écrivent l'heure d'un message en direct.
+    // Fonction de la base (0015) : appel confirmé à cette séquence, heure calculée depuis l'appel,
+    // heure passée ignorée, un même message une seule fois.
     await guard('enqueueBookingMessages', () =>
-      client.query('SELECT enqueue_booking_message($1, $2, $3, $4, $5)', [
+      client.query('SELECT enqueue_booking_message($1, $2, $3, $4)', [
         message.id,
         message.template,
         bookingId,
         sequence,
-        message.sendAt,
       ]),
     )
   }

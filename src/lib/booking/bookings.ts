@@ -443,7 +443,6 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
           0,
           reminders.map((message) => ({
             template: message.template,
-            sendAt: message.sendAt,
             id: message.id ?? randomUUID(),
           })),
         )
@@ -792,7 +791,7 @@ async function scheduleRemindersAfterMove(
     client,
     bookingId,
     Number(appel.sequence),
-    rappels.map((message) => ({ ...message, id: randomUUID() })),
+    rappels.map((message) => ({ template: message.template, id: randomUUID() })),
   )
 }
 

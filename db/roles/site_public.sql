@@ -37,8 +37,7 @@ grant usage on schema public to site_public;
 grant insert on vault_requests to site_public;
 grant insert (id, template, request_id, priority) on outbox to site_public;
 -- Rappels d'un appel (3.12) : par la fonction seulement, jamais l'heure d'un message en direct.
-grant execute on function enqueue_booking_message(uuid, text, uuid, integer, timestamptz)
-  to site_public;
+grant execute on function enqueue_booking_message(uuid, text, uuid, integer) to site_public;
 
 -- Réservation d'appel (story 3.10, db/migrations/0008_reservations.sql ; docs/reservation-appel.md
 -- §4.2). La page publique calcule les créneaux : disponibilités de Cat en lecture (rien de personnel),

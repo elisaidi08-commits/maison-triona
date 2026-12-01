@@ -28,6 +28,10 @@ export function createScalewayKey(options: {
         method: 'POST',
         headers: { 'X-Auth-Token': options.secretKey, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        // Jamais de redirection : l'en-tête `X-Auth-Token` (clé capable de déchiffrer) ne suivrait
+        // pas seulement `Authorization` hors du domaine ; ni de cache.
+        redirect: 'error',
+        cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
     } catch {

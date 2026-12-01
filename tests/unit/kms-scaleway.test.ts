@@ -61,3 +61,15 @@ test('la configuration est absente, complète ou refusée', () => {
     /KMS_KEY_ID/,
   )
 })
+
+test('aucune redirection suivie ni cache : la clé ne part jamais ailleurs', async () => {
+  const appels: RequestInit[] = []
+  const impl = (async (_url: string, init: RequestInit) => {
+    appels.push(init)
+    return new Response(null, { status: 302, headers: { Location: 'https://ailleurs.example' } })
+  }) as unknown as typeof fetch
+  const key = createScalewayKey({ keyId: KEY_ID, secretKey: 'secret', fetch: impl })
+  await assert.rejects(key.decrypt('Y2lwaGVy', 'contact:abc'), /kms_http_302/)
+  assert.equal(appels[0]!.redirect, 'error')
+  assert.equal(appels[0]!.cache, 'no-store')
+})

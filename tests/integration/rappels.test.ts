@@ -8,6 +8,7 @@ import pg from 'pg'
 
 import {
   bookSlot,
+  cancelBookingByToken,
   createBookingLink,
   moveBookingByToken,
   requestAccessLink,
@@ -138,6 +139,25 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
       ['booking_sms_confirmation', 'booking_reminder_email', 'booking_sms_reminder'],
     )
     assert.ok(messages.every((m) => m.booking_id === bookingId && m.booking_sequence === 0))
+    // Heures calculées par la base (0015), identiques à celles de `planReminders` (D77).
+    const attendu = planReminders({ startsAt: MARDI_1030, now: new Date(), sms: true })
+    for (const template of ['booking_reminder_email', 'booking_sms_reminder']) {
+      assert.equal(
+        messages.find((m) => m.template === template).next_attempt_at.toISOString(),
+        attendu.find((m) => m.template === template)!.sendAt.toISOString(),
+        template,
+      )
+    }
+  })
+
+  it('une annulation efface aussitôt les coordonnées ; les rappels sont abandonnés à l’envoi', async () => {
+    const { bookingId, gestion } = await reserverAvecRappels(true)
+    const resultat = await cancelBookingByToken(site, { token: gestion, now: MAINTENANT })
+    assert.equal(resultat, 'cancelled')
+    const { rows } = await envoi.query('SELECT status, contact_kms FROM bookings WHERE id = $1', [
+      bookingId,
+    ])
+    assert.equal(rows[0].contact_kms, null)
   })
 
   it('sans coordonnées chiffrées : l’appel est réservé, aucun rappel', async () => {
@@ -250,18 +270,34 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
       REFUS,
     )
     const { bookingId } = await reserverAvecRappels(false)
-    const programmer = (sequence: number, heure: Date, appelId = bookingId) =>
-      site.query('SELECT enqueue_booking_message($1, $2, $3, $4, $5)', [
+    const programmer = (sequence: number, appelId = bookingId) =>
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4) AS ok', [
         randomUUID(),
         'booking_reminder_email',
         appelId,
         sequence,
-        heure,
       ])
-    await assert.rejects(programmer(0, MAINTENANT, randomUUID()), CONTROLE)
-    await assert.rejects(programmer(1, MAINTENANT), CONTROLE)
-    await assert.rejects(programmer(0, new Date(MARDI_1030.getTime() + MINUTE)), CONTROLE)
-    await programmer(0, MAINTENANT)
+    await assert.rejects(programmer(0, randomUUID()), CONTROLE)
+    await assert.rejects(programmer(1), CONTROLE)
+    // L'heure n'est plus un paramètre : l'ancienne signature n'existe pas.
+    await assert.rejects(
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4, $5)', [
+        randomUUID(),
+        'booking_reminder_email',
+        bookingId,
+        0,
+        new Date(),
+      ]),
+      { code: '42883' },
+    )
+    // Un même message (appel, séquence, gabarit) ne se programme qu'une fois.
+    const { rows: deja } = await programmer(0)
+    assert.equal(deja[0].ok, false)
+    const { rows: compte } = await admin.query(
+      "SELECT count(*)::int AS n FROM outbox WHERE booking_id = $1 AND template = 'booking_reminder_email'",
+      [bookingId],
+    )
+    assert.equal(compte[0].n, 1)
     await assert.rejects(site.query('SELECT * FROM outbox'), REFUS)
   })
 

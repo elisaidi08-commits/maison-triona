@@ -78,8 +78,7 @@ grant select (
 ) on bookings to coffre;
 grant execute on function erase_expired_contacts(timestamptz) to coffre;
 -- Déplacement par Cat (3.12) : les nouveaux rappels de l'appel, par la fonction seulement.
-grant execute on function enqueue_booking_message(uuid, text, uuid, integer, timestamptz)
-  to coffre;
+grant execute on function enqueue_booking_message(uuid, text, uuid, integer) to coffre;
 grant insert (id, token_hash, purpose, created_at, expires_at) on booking_tokens to coffre;
 
 -- Conservation planifiée (/api/cron/retention, db/migrations/0010_jetons_usage.sql) : effacement des

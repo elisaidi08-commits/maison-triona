@@ -200,6 +200,15 @@ describe('envoi des messages d’un appel (3.12)', () => {
     assert.ok(b.logs.every(([statut]) => statut === 'abandoned'))
   })
 
+  it('appel déjà commencé : le rappel est abandonné sans alerte', async () => {
+    const b = banc()
+    const appel = await poserAppel({ dansMinutes: -5 })
+    const { ligne } = await envoyer(b, 'booking_reminder_email', appel.id)
+    assert.equal(ligne.last_error, 'past')
+    assert.equal(b.mails.length, 0)
+    assert.equal(await alertes(), 0)
+  })
+
   it('sans configuration SMS : le SMS est abandonné, l’e-mail du même appel part', async () => {
     const b = banc({ sansSms: true })
     const appel = await poserAppel()
@@ -232,7 +241,9 @@ describe('envoi des messages d’un appel (3.12)', () => {
     assert.equal(reprise.issue, 'retry')
     assert.equal(reprise.ligne.status, 'pending')
     assert.ok(reprise.ligne.next_attempt_at.getTime() > Date.now())
-    const sansCle = await envoyer(banc({ cle: null }), 'booking_reminder_email', appel.id)
+    // Un autre appel : un même message (appel, séquence, gabarit) n'existe qu'une fois (0015).
+    const autre = await poserAppel({ dansMinutes: 25 * 60 })
+    const sansCle = await envoyer(banc({ cle: null }), 'booking_reminder_email', autre.id)
     assert.equal(sansCle.ligne.last_error, 'kms_disabled')
     assert.equal(await alertes(), 1)
   })
