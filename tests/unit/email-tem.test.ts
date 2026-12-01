@@ -296,3 +296,19 @@ describe('TEM durcissement', () => {
     })
   })
 })
+
+describe('TEM pièces jointes (3.12 C)', () => {
+  it('transmet l’invitation jointe en base64, et rien quand il n’y en a pas', async () => {
+    const { fetch, calls } = fakeFetch(() => json({ emails: [{ id: 'abc-123' }] }))
+    await transport(fetch).send({
+      ...message,
+      attachments: [{ name: 'appel.ics', type: 'text/calendar', content: 'QkVHSU4=' }],
+    })
+    const corps = JSON.parse(String(calls[0]!.init.body))
+    assert.deepEqual(corps.attachments, [
+      { name: 'appel.ics', type: 'text/calendar', content: 'QkVHSU4=' },
+    ])
+    await transport(fetch).send(message)
+    assert.equal(JSON.parse(String(calls[1]!.init.body)).attachments, undefined)
+  })
+})

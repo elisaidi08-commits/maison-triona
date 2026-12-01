@@ -11,8 +11,11 @@
  * un. Un appel annulé donne un fichier `METHOD:CANCEL`, `STATUS:CANCELLED`, même UID, séquence de
  * l'annulation : il retire l'événement (RFC 5546 §3.2.5). Toujours un fichier téléchargé, jamais
  * envoyé.
- * Les invitations envoyées par e-mail (`METHOD:REQUEST`, VTIMEZONE Europe/Brussels, ATTENDEE)
- * viendront avec l'envoi (stories 3.3 et 3.12).
+ * Story 3.12 C : l'invitation jointe aux e-mails de confirmation et de déplacement
+ * (`METHOD:REQUEST`, avec la personne en `ATTENDEE`, déjà acceptée) et à l'e-mail d'annulation
+ * (`METHOD:CANCEL`, même `ATTENDEE`) : même UID, même séquence que la base. Heures en UTC comme le
+ * fichier téléchargé (lues par tous les agendas) plutôt qu'un bloc VTIMEZONE (écart avec la spec
+ * §4.5, noté en §10).
  * Imports relatifs seulement : testé par node --test.
  */
 
@@ -38,8 +41,13 @@ export interface IcsEvent {
   summary: string
   description: string
   sequence?: number
-  /** `PUBLISH` (par défaut) : ajouter ou mettre à jour ; `CANCEL` : retirer l'appel annulé. */
-  method?: 'PUBLISH' | 'CANCEL'
+  /**
+   * `PUBLISH` (par défaut) : fichier importé ; `REQUEST` : invitation envoyée par e-mail (ajout ou
+   * mise à jour) ; `CANCEL` : retirer l'appel annulé.
+   */
+  method?: 'PUBLISH' | 'REQUEST' | 'CANCEL'
+  /** Adresse de la personne invitée : exigée pour `REQUEST` (RFC 5546), facultative ailleurs. */
+  attendee?: string
 }
 
 /** UID stable : une réservation, un destinataire. */
@@ -96,7 +104,16 @@ export function buildIcs(event: IcsEvent): string {
   const sequence = event.sequence ?? 0
   if (!Number.isInteger(sequence) || sequence < 0) throw new RangeError('Séquence invalide')
   const method = event.method ?? 'PUBLISH'
-  if (method !== 'PUBLISH' && method !== 'CANCEL') throw new RangeError('Méthode invalide')
+  if (method !== 'PUBLISH' && method !== 'REQUEST' && method !== 'CANCEL') {
+    throw new RangeError('Méthode invalide')
+  }
+  const attendee = event.attendee
+  if (method === 'REQUEST' && attendee === undefined) {
+    throw new RangeError('Invitation sans participant')
+  }
+  if (attendee !== undefined && !/^[^\s@:;,]+@[^\s@:;,]+$/.test(attendee)) {
+    throw new RangeError('Participant invalide')
+  }
   const lignes = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -106,6 +123,9 @@ export function buildIcs(event: IcsEvent): string {
     'BEGIN:VEVENT',
     `UID:${event.uid}`,
     `ORGANIZER;CN=Maison Triona:mailto:${ICS_ORGANIZER}`,
+    ...(attendee === undefined
+      ? []
+      : [`ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${attendee}`]),
     `DTSTAMP:${horodatage(event.stamp)}`,
     `DTSTART:${debut}`,
     `DTEND:${fin}`,
