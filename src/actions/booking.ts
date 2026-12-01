@@ -1,5 +1,7 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
+
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
@@ -8,14 +10,17 @@ import { retenirEtat } from '@/lib/booking/action-state'
 import {
   bookSlot,
   checkBookingLink,
+  readLinkEmailKms,
   type BookingResult,
   type LinkCheck,
 } from '@/lib/booking/bookings'
 import { presenterCreneaux } from '@/lib/booking/display'
 import type { EtatReservation, ValeursReservation } from '@/lib/booking/form'
 import { smsPropose } from '@/lib/booking/options'
-import { deriveManageToken, isTokenFormat } from '@/lib/booking/tokens'
-import { getPool } from '@/lib/db/pool'
+import { preparerRappels } from '@/lib/booking/rappels'
+import { deriveManageToken, hashToken, isTokenFormat } from '@/lib/booking/tokens'
+import { getEnvoiPool, getPool } from '@/lib/db/pool'
+import { serverKeyFromEnv } from '@/lib/kms/server'
 import { PRIVACY_POLICY_VERSION } from '@/lib/privacy'
 import { limiterDebit } from '@/lib/rate-limit'
 import { empreinte, reseauIp } from '@/lib/security/empreinte'
@@ -63,6 +68,7 @@ type Statut =
   | 'taken'
   | 'booked'
   | 'already-booked'
+  | 'kms:failed'
   | 'rejected:rate'
   | 'rate:unavailable'
   | 'failed:rate'
@@ -163,10 +169,32 @@ export async function reserverAppel(
     redirect(managePath(locale, gestion))
   }
 
+  // Story 3.12 : coordonnées et rappels, préparés AVANT la transaction (Key Manager, rôle `envoi`).
+  // Sans clé serveur, sans adresse gardée par la demande de lien, ou en panne : l'appel se réserve
+  // sans rappel (`kms:failed` si quelque chose a échoué, jamais une valeur).
+  const smsChoisi = smsPropose() && sms
+  const bookingId = randomUUID()
+  const preparation = await preparerRappels(
+    {
+      cle: serverKeyFromEnv(process.env),
+      lireAdresse: (hash) => readLinkEmailKms(getEnvoiPool(), hash),
+    },
+    {
+      jetonHash: hashToken(jeton),
+      bookingId,
+      telephone,
+      langue,
+      sms: smsChoisi,
+      debut,
+      maintenant,
+    },
+  )
+  if (preparation.statut === 'echec') journaliser('kms:failed')
+
   let issue: BookingResult
   try {
     const sealed = await sealBooking(
-      { nom, telephone, langue, sms: smsPropose() && sms, origine },
+      { nom, telephone, langue, sms: smsChoisi, origine },
       clePublique,
     )
     issue = await bookSlot(getPool(), {
@@ -176,6 +204,9 @@ export async function reserverAppel(
       sealed,
       privacyVersion: PRIVACY_POLICY_VERSION,
       now: maintenant,
+      bookingId,
+      contactKms: preparation.contactKms,
+      reminders: preparation.rappels,
     })
   } catch (error) {
     journaliser(error instanceof VaultKeyError ? 'failed:config' : 'failed:vault')

@@ -230,6 +230,24 @@ export async function requestAccessLink(
   )
 }
 
+/**
+ * Adresse gardée d'un lien d'accès vivant, chiffrée (story 3.12) : par la fonction `link_email_kms`,
+ * sous le rôle `envoi` seulement. Nulle si le lien n'en a pas.
+ */
+export async function readLinkEmailKms(
+  db: Db,
+  tokenHash: Uint8Array,
+): Promise<{ id: string; emailKms: string } | null> {
+  return guard('readLinkEmailKms', async () => {
+    const { rows } = await db.query<{ id: string; email_kms: string }>(
+      'SELECT id, email_kms FROM link_email_kms($1)',
+      [tokenHash],
+    )
+    const row = rows[0]
+    return row ? { id: row.id, emailKms: row.email_kms } : null
+  })
+}
+
 export interface OpenSlots {
   slots: Slot[]
   config: SlotConfig
@@ -320,8 +338,11 @@ export interface NewBooking {
   bookingId?: string
   /** Coordonnées chiffrées par la clé serveur (`sealBookingContact`), ou nul : aucun rappel. */
   contactKms?: string | null
-  /** Rappels à programmer (`planReminders`), écrits dans la transaction si `contactKms` existe. */
-  reminders?: readonly PlannedMessage[]
+  /**
+   * Rappels à programmer (`planReminders`), écrits dans la transaction si `contactKms` existe ;
+   * l'identifiant fourni sert au premier essai d'envoi (SMS de confirmation).
+   */
+  reminders?: readonly (PlannedMessage & { id?: string })[]
 }
 
 export type BookingResult =
@@ -420,7 +441,11 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
           client,
           id,
           0,
-          reminders.map((message) => ({ id: randomUUID(), ...message })),
+          reminders.map((message) => ({
+            template: message.template,
+            sendAt: message.sendAt,
+            id: message.id ?? randomUUID(),
+          })),
         )
         return { status: 'booked', bookingId: id }
       }),
