@@ -2,6 +2,8 @@
 // l'environnement. Fonctions pures, testées par node --test : ni Next ni base de données ici.
 // Imports relatifs avec extension : ce module est aussi chargé par node (tests, scripts/).
 
+import { adresseApercu, estDeploye } from '../deploiement.ts'
+
 type Environnement = Record<string, string | undefined>
 
 // Espace du coffre, hors du site public. Le gestionnaire Better Auth est monté dessous : le chemin
@@ -36,7 +38,7 @@ export const VERROU_COMPTE_ECHECS = 10
 export const DISJONCTEUR_ECHECS = 50
 
 const LONGUEUR_MIN_SECRET = 32
-// Repli du poste local et de la CI seulement (VERCEL_ENV absent) : refusé sur tout déploiement.
+// Repli du poste local et de la CI seulement (src/lib/deploiement.ts) : refusé sur tout déploiement.
 // Il est fixe, car Better Auth chiffre les secrets TOTP avec lui : un secret tiré au hasard à chaque
 // démarrage rendrait illisibles les TOTP déjà enrôlés en local.
 const REPLI_DEVELOPPEMENT = 'coffre-repli-local-jamais-deploye-7Qm2vX9pLr4tKw8sNc3hBz6dFy1gJe5a'
@@ -48,7 +50,7 @@ export interface ParametresAuth {
 }
 
 export function estPosteLocal(env: Environnement): boolean {
-  return !env.VERCEL_ENV
+  return !estDeploye(env)
 }
 
 // `BETTER_AUTH_SECRET` : obligatoire hors poste local (32 caractères au moins). Il signe les cookies
@@ -71,7 +73,8 @@ export function secretAuth(env: Environnement): string {
 export function urlAuth(env: Environnement): string {
   const brute = (env.BETTER_AUTH_URL || env.SITE_URL)?.trim()
   if (brute) return new URL(brute).origin
-  if (env.VERCEL_ENV === 'preview' && env.VERCEL_URL) return `https://${env.VERCEL_URL}`
+  const apercu = adresseApercu(env)
+  if (apercu) return new URL(apercu).origin
   if (!estPosteLocal(env)) {
     throw new Error('BETTER_AUTH_URL ou SITE_URL manquante : obligatoire hors poste local')
   }

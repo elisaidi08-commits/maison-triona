@@ -1,4 +1,5 @@
 import type { PoolConfig } from 'pg'
+import { estDeploye } from '../deploiement.ts'
 
 // Configuration des pools PostgreSQL du coffre, lue depuis l'environnement. Trois connexions, trois
 // comptes (docs/coffre-cles.md §3) :
@@ -23,8 +24,8 @@ function configPour(
   }
 
   const ca = env.DATABASE_CA_CERT
-  if (!ca && env.VERCEL_ENV) {
-    throw new Error('TLS obligatoire sur Vercel : DATABASE_CA_CERT manquant')
+  if (!ca && estDeploye(env)) {
+    throw new Error('TLS obligatoire sur un déploiement : DATABASE_CA_CERT manquant')
   }
 
   return {
@@ -46,7 +47,7 @@ export function poolConfigFromEnv(env: Environnement): PoolConfig {
 // DATABASE_URL est refusée (le coffre tournerait avec le compte du site, ou l'inverse).
 export function coffrePoolConfigFromEnv(env: Environnement): PoolConfig {
   const url = env.COFFRE_DATABASE_URL
-  if (url && env.VERCEL_ENV && url === env.DATABASE_URL) {
+  if (url && estDeploye(env) && url === env.DATABASE_URL) {
     throw new Error('COFFRE_DATABASE_URL doit différer de DATABASE_URL (deux comptes distincts)')
   }
   return configPour(url, 'COFFRE_DATABASE_URL', env, 'maison-triona-coffre')
@@ -56,7 +57,7 @@ export function coffrePoolConfigFromEnv(env: Environnement): PoolConfig {
 // déploiement, une URL identique à l'une des deux est refusée (sans jamais la citer).
 export function envoiPoolConfigFromEnv(env: Environnement): PoolConfig {
   const url = env.ENVOI_DATABASE_URL
-  if (url && env.VERCEL_ENV && (url === env.DATABASE_URL || url === env.COFFRE_DATABASE_URL)) {
+  if (url && estDeploye(env) && (url === env.DATABASE_URL || url === env.COFFRE_DATABASE_URL)) {
     throw new Error('ENVOI_DATABASE_URL doit différer des autres comptes')
   }
   return configPour(url, 'ENVOI_DATABASE_URL', env, 'maison-triona-envoi')

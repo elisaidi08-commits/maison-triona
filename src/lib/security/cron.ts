@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { estProduction } from '../deploiement.ts'
 
 // Secret des tâches planifiées (`CRON_SECRET`, docs/architecture.md §6.5 et §6.7) : conservation
 // du coffre (`/api/cron/retention`, story 3.2 D) et boîte d'envoi des e-mails (`/api/cron/envoi`,
@@ -42,7 +43,7 @@ export function autorisationCron(entete: string | null | undefined, env: Environ
 // déploiement de production sans coffre ni envoi, et un aperçu de branche n'a pas de tâche
 // planifiée. Le message ne cite aucune valeur.
 export function verifierCronAuBuild(env: Environnement): void {
-  if (env.VERCEL_ENV !== 'production') return
+  if (!estProduction(env)) return
   const coffre = Boolean(env.COFFRE_DATABASE_URL?.trim())
   const envoi = Boolean(env.TEM_SECRET_KEY?.trim())
   if (!coffre && !envoi) return

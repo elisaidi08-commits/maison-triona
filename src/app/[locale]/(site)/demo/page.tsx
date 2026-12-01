@@ -5,6 +5,7 @@ import { Chapter } from '@/components/sections/Chapter'
 import { ChapterIndex } from '@/components/sections/ChapterIndex'
 import { TerritoriesMap } from '@/components/sections/TerritoriesMap'
 import { Button } from '@/components/ui/Button'
+import { estProduction } from '@/lib/deploiement'
 import { ChoiceList } from '@/components/ui/ChoiceList'
 import { ChoiceRow, choiceInputId } from '@/components/ui/ChoiceRow'
 import { ErrorSummary } from '@/components/ui/ErrorSummary'
@@ -232,7 +233,7 @@ function SectionTitle({ id, label, title }: { id: string; label: string; title: 
 }
 
 export default function DemoPage() {
-  if (process.env.VERCEL_ENV === 'production') notFound()
+  if (estProduction()) notFound()
 
   return (
     <main className="conteneur flex flex-col gap-128 py-96">

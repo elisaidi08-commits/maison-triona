@@ -30,6 +30,8 @@ const EMPREINTES: Record<string, string> = {
   // Mesure d'audience (story 5.2) : aucun script de Plausible, notre serveur transmet la page vue
   // avec l'adresse IP et le navigateur.
   '2026-11-20.3': '1f7e60f507840814168a04022465b17bafe25e59ea39617c9ede9eb4c4752191',
+  // Changement d'hébergeur (D83) : Netlify au lieu de Vercel, fonctions aux États-Unis.
+  '2026-12-01': 'b077d46abf426f307eef1edaf01afefbc2f1308a621ada4b7dd2018b99ba37ae',
 }
 
 describe('PRIVACY_POLICY_VERSION', () => {

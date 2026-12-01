@@ -2,7 +2,8 @@ import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
 
 import { verifierSecretAdresseAuBuild } from './src/lib/booking/email-hmac'
-import { redirectionsVercelApp } from './src/lib/redirections'
+import { estDeploye, estProduction, verifierDeploiementAuBuild } from './src/lib/deploiement'
+import { redirectionsHotesTechniques } from './src/lib/redirections'
 import { verifierCronAuBuild } from './src/lib/security/cron'
 
 // Configuration de base. En-têtes de sécurité : story 5.1 ; images : stories 1.3 et 2.5.
@@ -10,15 +11,17 @@ import { verifierCronAuBuild } from './src/lib/security/cron'
 // Coffre ou e-mails configurés en production sans CRON_SECRET valable : le build échoue (stories
 // 3.2 D et 3.3, src/lib/security/cron.ts).
 verifierCronAuBuild(process.env)
+// Build Netlify de production sans DEPLOY_ENV=production : échec (src/lib/deploiement.ts, D83).
+verifierDeploiementAuBuild(process.env)
 // Demande de lien de réservation configurée en production (base et e-mails) sans
 // BOOKING_EMAIL_HMAC_SECRET valable : le build échoue (story 3.9, src/lib/booking/email-hmac.ts).
 verifierSecretAdresseAuBuild(process.env)
 
-const deploye = Boolean(process.env.VERCEL_ENV)
+const deploye = estDeploye()
 const dev = process.env.NODE_ENV === 'development'
-// Ouverture : production Vercel ET SITE_INDEXABLE (story 5.5). L'aperçu public de D62 est un
+// Ouverture : production (Netlify ou Vercel, src/lib/deploiement.ts) ET SITE_INDEXABLE (story 5.5). L'aperçu public de D62 est un
 // déploiement de production non indexable : il garde le noindex, fichiers compris.
-const ouvert = process.env.VERCEL_ENV === 'production' && process.env.SITE_INDEXABLE === 'true'
+const ouvert = estProduction() && process.env.SITE_INDEXABLE === 'true'
 
 // CSP statique (docs/architecture.md §9.1) : une CSP à nonce rendrait toutes les pages dynamiques.
 // `'unsafe-inline'` reste nécessaire aux scripts en ligne de Next.js (l'option SRI ne couvre que
@@ -120,13 +123,14 @@ const nextConfig: NextConfig = {
       ...coffre,
     ]
   },
-  // Le jour de l'ouverture, l'adresse vercel.app redirige vers le domaine (308) : sinon elle serait
-  // indexable en double (audit du 06/11/2026, §3.1 n° 7). Inactive d'ici là, jamais sur un aperçu, et
-  // jamais vers une adresse vercel.app (boucle) : siteUrl() refuse alors le build. Jamais sur
-  // `/api/cron/` : Vercel Cron ne suit aucune redirection, et les deux tâches planifiées
-  // (`/api/cron/retention`, `/api/cron/envoi`) sont protégées par CRON_SECRET (src/lib/redirections.ts).
+  // Le jour de l'ouverture, les adresses vercel.app et netlify.app redirigent vers le domaine (308) :
+  // sinon elles seraient indexables en double (audit du 06/11/2026, §3.1 n° 7). Inactive d'ici là,
+  // jamais sur un aperçu, et jamais vers une adresse technique (boucle) : siteUrl() refuse alors le
+  // build. Jamais sur `/api/cron/` : les tâches planifiées ne suivent aucune redirection, et les deux
+  // routes (`/api/cron/retention`, `/api/cron/envoi`) sont protégées par CRON_SECRET
+  // (src/lib/redirections.ts).
   async redirects() {
-    return redirectionsVercelApp({ ouvert, siteUrl: process.env.SITE_URL })
+    return redirectionsHotesTechniques({ ouvert, siteUrl: process.env.SITE_URL })
   },
   experimental: {
     // Page 404 unique pour les adresses qui ne passent par aucune langue (fichiers inconnus).
