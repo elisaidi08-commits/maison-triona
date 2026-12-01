@@ -545,11 +545,18 @@
         "title": "Lorsque vous convenez d’un appel",
         "paragraphs": [
           "Vous pouvez aussi convenir d’un appel avec nous. La maison vous transmet un lien personnel, valable 48 heures, pour choisir votre créneau ; aucun compte ni cookie n’est nécessaire.",
-          "Pour recevoir ce lien, vous indiquez votre adresse e‑mail. Elle ne sert qu’à vous l’envoyer : notre fournisseur d’envoi d’e‑mails la reçoit et en garde la trace tant que notre domaine d’envoi est actif. Nous ne la gardons pas : une empreinte, qui ne la révèle pas, reste avec le lien jusqu’à son effacement, pour annuler un lien précédent ; une autre, gardée 24 heures au plus, limite les demandes répétées (trois par jour au plus).",
-          "Nous gardons alors votre nom, votre numéro, la langue et le créneau choisis et, si vous souhaitez le dire, la façon dont vous avez connu la maison. Nous ne laissons jamais de message vocal.",
+          "Pour recevoir ce lien, vous indiquez votre adresse e‑mail. Elle sert à vous l’envoyer puis, si vous convenez d’un appel, à vous écrire à son sujet. Notre fournisseur d’envoi d’e‑mails la reçoit et en garde la trace tant que notre domaine d’envoi est actif. Nous la gardons chiffrée jusqu’à ce que vous choisissiez votre créneau, ou jusqu’à la fin de validité du lien. Une empreinte, qui ne la révèle pas, reste avec le lien jusqu’à l’effacement de celui-ci, pour annuler un lien envoyé plus tôt ; une autre, gardée 24 heures au plus, limite les demandes répétées (trois par jour au plus).",
+          "Si vous convenez d’un appel, nous gardons votre nom, votre numéro, la langue et le créneau choisis, votre choix de recevoir ou non des SMS et, si vous souhaitez le dire, la façon dont vous avez connu la maison. Nous ne laissons jamais de message vocal.",
           "Ces informations sont chiffrées dès leur arrivée, comme une demande : seule la maison peut les lire. Seuls le créneau et l’état de l’appel restent lisibles, pour qu’un même moment ne soit jamais proposé deux fois.",
-          "Une fois l’appel convenu, la page vous propose un fichier à ajouter à votre agenda ; il ne contient ni votre nom ni votre numéro."
-        ]
+          "Pour pouvoir vous écrire, nous gardons aussi votre adresse e‑mail, la langue de l’appel et le lien de gestion décrit ci-dessous, chiffrés avec une clé que notre serveur utilise à chaque envoi ; votre numéro aussi, si vous avez choisi les SMS. Ils sont effacés peu après l’appel, ou après son annulation.",
+          "Une fois l’appel convenu, la page de confirmation, puis notre e‑mail, vous donnent un second lien personnel : il permet de revoir le jour et l’heure de l’appel, de le déplacer ou de l’annuler, et reste valable jusqu’à la fin de l’appel. Sur la page de ce lien, un fichier vous permet d’ajouter l’appel à votre agenda ; après un déplacement, un nouveau fichier le met à jour et, après une annulation, un autre le retire de votre agenda. Ces fichiers ne contiennent ni votre nom ni votre numéro.",
+          "Nous vous écrivons ensuite :"
+        ],
+        "items": [
+          "Par e‑mail : une confirmation, puis un message si l’appel est déplacé ou annulé, par vous ou par la maison, et un rappel la veille à 17 heures (heure de Bruxelles), si l’appel a été convenu avant cette heure-là. Ces e‑mails donnent le jour et l’heure de l’appel et, tant qu’il est à venir, son lien de gestion. Les e‑mails de confirmation, de déplacement et d’annulation contiennent en pièce jointe une invitation pour votre agenda ; elle porte votre adresse e‑mail. Notre fournisseur d’envoi d’e‑mails garde votre adresse et l’objet de chaque message tant que notre domaine d’envoi est actif.",
+          "Par SMS, seulement si vous cochez la case prévue, qui ne l’est pas d’avance : une confirmation tout de suite, puis un rappel deux heures avant l’appel. Chaque SMS ne donne que le nom de la maison, l’heure de l’appel et, pour la confirmation, son jour ; il ne contient jamais de lien et renvoie à notre e‑mail pour déplacer ou annuler. Notre fournisseur de SMS, seven, reçoit votre numéro et ce texte."
+        ],
+        "after": ["Nos e‑mails et nos SMS ne disent jamais quel service vous intéresse."]
       },
       {
         "id": "protection",
@@ -598,7 +605,7 @@
           },
           {
             "term": "Scaleway SAS (France)",
-            "value": "Coffre des demandes et envoi des e‑mails, en France."
+            "value": "Coffre des demandes et des appels, clé qui chiffre les coordonnées gardées pour vous écrire, et envoi des e‑mails ; le tout en France."
           },
           {
             "term": "Upstash Inc. (États-Unis)",
@@ -607,6 +614,10 @@
           {
             "term": "Plausible Insights OÜ (Estonie)",
             "value": "Mesure d’audience en totaux, sans cookie ; données hébergées en Allemagne."
+          },
+          {
+            "term": "seven communications GmbH & Co. KG (Allemagne)",
+            "value": "Envoi des SMS de l’appel, seulement si vous les demandez ; serveurs en Allemagne."
           },
           {
             "term": "Messagerie de la maison",
@@ -618,7 +629,8 @@
         "id": "transferts",
         "title": "Hors de l’Union européenne",
         "paragraphs": [
-          "Netlify et Upstash sont des sociétés américaines. Les fonctions de Netlify s’exécutent aux États-Unis ; les données d’Upstash, traitées sur des serveurs européens, peuvent être accessibles depuis les États-Unis."
+          "Netlify et Upstash sont des sociétés américaines. Les fonctions de Netlify s’exécutent aux États-Unis ; les données d’Upstash, traitées sur des serveurs européens, peuvent être accessibles depuis les États-Unis.",
+          "Si vous choisissez les SMS et que votre numéro est suisse ou monégasque, notre fournisseur de SMS remet le message à l’opérateur mobile de ce pays, pour qu’il vous parvienne."
         ]
       },
       {
@@ -626,11 +638,15 @@
         "title": "Combien de temps nous gardons vos informations",
         "items": [
           "Votre demande : le temps de nos échanges, puis elle est effacée. Vous pouvez nous demander de l’effacer plus tôt.",
-          "Votre appel : la même durée qu’une demande. Les liens personnels sont effacés deux jours après leur expiration, ou après l’appel qu’ils ont servi à convenir.",
+          "Votre appel : la même durée qu’une demande. S’il est annulé, par vous ou par la maison, nous effaçons votre nom, votre numéro, la langue, votre choix concernant les SMS et la façon dont vous avez connu la maison une fois passée l’heure prévue de l’appel, au plus tard le lendemain. Seuls le créneau et l’état de l’appel restent alors, sans rien qui vous identifie, jusqu’au terme de cette durée.",
+          "Les coordonnées gardées pour vous écrire (adresse e‑mail, langue de l’appel, numéro si vous avez choisi les SMS, lien de gestion) : effacées dans les deux jours qui suivent l’appel. Si l’appel est annulé, elles le sont dès l’envoi de l’e‑mail d’annulation, et au plus tard le lendemain de l’heure prévue.",
+          "L’adresse e‑mail saisie pour recevoir le lien : gardée chiffrée jusqu’à ce que vous choisissiez votre créneau, ou jusqu’à la fin de validité du lien, puis effacée au plus tard le lendemain.",
+          "Les liens personnels : le lien pour choisir votre créneau vaut 48 heures ; le lien de gestion, jusqu’à la fin de l’appel. Chacun est effacé dans les trois jours qui suivent la fin de sa validité.",
           "Les sauvegardes : une demande effacée peut y subsister 7 jours avant de disparaître ; son contenu y reste chiffré.",
           "Les journaux de l’hébergeur : au moins un jour [À CONFIRMER : durée chez Netlify].",
           "La protection contre les envois abusifs : 24 heures au plus.",
-          "Les journaux d’envoi des e‑mails : [À CONFIRMER selon le fournisseur]",
+          "Les traces d’envoi chez notre fournisseur d’e‑mails : votre adresse et l’objet de chaque message, tant que notre domaine d’envoi est actif.",
+          "Les traces d’envoi chez notre fournisseur de SMS : [À CONFIRMER : durée chez seven]",
           "Le journal des accès au coffre : [À DÉFINIR]",
           "Nos échanges par e‑mail : [À DÉFINIR]"
         ]
@@ -659,8 +675,11 @@
         "items": [
           "Notre hébergeur, Netlify, est une société américaine, et ses serveurs qui reçoivent votre demande sont aux États-Unis. Votre demande les traverse en clair, le temps d’être chiffrée ; nous ne l’y enregistrons pas. Comme toute société américaine, Netlify peut être tenu par le droit américain de communiquer des données.",
           "Une demande effacée subsiste jusqu’à 7 jours dans les sauvegardes ; son contenu y reste chiffré.",
-          "Le lien personnel de réservation apparaît dans les journaux de notre hébergeur. Il n’est valable que 48 heures ; une fois l’appel convenu, il ne sert plus qu’à revoir la confirmation, jusqu’à l’appel.",
-          "Ce lien part à l’adresse saisie pour le recevoir, sans que nous puissions vérifier qu’elle est la vôtre. S’il vous parvient sans que vous l’ayez demandé, ignorez-le : il expire de lui-même au bout de 48 heures."
+          "Vos liens personnels apparaissent dans les journaux de notre hébergeur. Le lien pour choisir votre créneau ne vaut que 48 heures. Le lien de gestion vaut jusqu’à la fin de l’appel, parfois plusieurs semaines : pendant ce temps, une personne qui lirait ces journaux pourrait voir le jour et l’heure de votre appel, le déplacer ou l’annuler, mais jamais voir votre nom ni votre numéro. Ce lien figure aussi dans nos e‑mails.",
+          "Le lien pour choisir votre créneau part à l’adresse saisie pour le recevoir, sans que nous puissions vérifier qu’elle est la vôtre. S’il vous parvient sans que vous l’ayez demandé, ignorez-le : il expire de lui-même au bout de 48 heures. Nous gardons cette adresse chiffrée jusqu’à l’expiration du lien, puis nous l’effaçons.",
+          "Pour vous écrire, notre serveur, chez notre hébergeur aux États-Unis, doit pouvoir lire votre adresse e‑mail et, si vous avez choisi les SMS, votre numéro. Ils sont gardés chiffrés, mais si notre serveur était piraté, ils pourraient être lus jusqu’à leur effacement.",
+          "Nos e‑mails et nos SMS portent le nom de la maison : dans une boîte de réception partagée ou sur un écran verrouillé, ils montrent que vous êtes en contact avec nous, mais jamais le service qui vous intéresse.",
+          "Une fois l’appel convenu, le site ne permet pas de renoncer aux SMS. En Belgique, où ils partent d’un numéro court, une réponse « STOP » ne nous parvient que si notre fournisseur nous la transmet. Pour ne plus en recevoir, écrivez-nous."
         ]
       },
       {
