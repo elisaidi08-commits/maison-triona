@@ -110,11 +110,13 @@ async function toutLeTexte(base: pg.Pool): Promise<string> {
 async function creerLien(page: Page, langue: 'Français' | 'Anglais' = 'Français'): Promise<string> {
   const section = page.getByRole('region', { name: 'Lien de réservation d’un appel' })
   await section.getByLabel(langue).check()
-  const avant = await section.locator('code').count()
-  await section.getByRole('button', { name: 'Créer un lien de réservation' }).click()
   const code = section.locator('code')
-  if (avant > 0) {
-    await expect(code).not.toHaveText(await code.innerText())
+  // Le lien affiché est lu AVANT le clic : lu après, il peut déjà être le nouveau (réponse rapide),
+  // et l'attente d'un changement échoue (CI du 01/12/2026).
+  const avant = (await code.count()) > 0 ? (await code.innerText()).trim() : null
+  await section.getByRole('button', { name: 'Créer un lien de réservation' }).click()
+  if (avant !== null) {
+    await expect(code).not.toHaveText(avant)
   }
   await expect(code).toContainText('/contact/appel/')
   return (await code.innerText()).trim()
