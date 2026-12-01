@@ -19,8 +19,9 @@
 /brand
 /bascule-satoshi.js
 
-# Tests et rapports
+# Tests et rapports (playwright.config.ts importe tests/ : sans lui, le contrôle de types du build échoue)
 /tests
+/playwright.config.ts
 /test-results
 /playwright-report
 /.lighthouse
