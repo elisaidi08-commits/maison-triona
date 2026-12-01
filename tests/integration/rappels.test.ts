@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url'
 import sodium from 'libsodium-wrappers-sumo'
 import pg from 'pg'
 
-import { bookSlot, createBookingLink, requestAccessLink } from '../../src/lib/booking/bookings.ts'
+import {
+  bookSlot,
+  createBookingLink,
+  moveBookingByToken,
+  requestAccessLink,
+} from '../../src/lib/booking/bookings.ts'
 import {
   openBookingContact,
   openLinkEmail,
@@ -23,6 +28,7 @@ import {
 } from '../../src/lib/booking/zoned-time.ts'
 import { migrate } from '../../src/lib/db/migrate.ts'
 import { createMemoryKey } from '../../src/lib/kms/memory.ts'
+import { runRetention } from '../../src/lib/vault/conservation.ts'
 import { sealBooking } from '../../src/lib/vault/seal.ts'
 import {
   applyRoles,
@@ -90,7 +96,7 @@ async function reserverAvecRappels(sms: boolean) {
     reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms }),
   })
   assert.equal(resultat.status, 'booked')
-  return { bookingId, acces }
+  return { bookingId, acces, gestion: deriveManageToken(acces, SECRET) }
 }
 
 describe('rappels et SMS (3.12, migration 0015)', () => {
@@ -257,6 +263,45 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     await assert.rejects(programmer(0, new Date(MARDI_1030.getTime() + MINUTE)), CONTROLE)
     await programmer(0, MAINTENANT)
     await assert.rejects(site.query('SELECT * FROM outbox'), REFUS)
+  })
+
+  it('un déplacement programme les rappels du nouveau créneau, à la nouvelle séquence', async () => {
+    const { bookingId, gestion } = await reserverAvecRappels(true)
+    const MARDI_1600 = zonedTimeToUtc(MARDI, '16:00', FUSEAU)
+    const resultat = await moveBookingByToken(site, {
+      token: gestion,
+      start: MARDI_1600,
+      now: MAINTENANT,
+    })
+    assert.equal(resultat.status, 'moved')
+    const { rows } = await admin.query(
+      `SELECT template, booking_sequence, next_attempt_at FROM outbox
+        WHERE booking_id = $1 AND booking_sequence = 1 ORDER BY next_attempt_at`,
+      [bookingId],
+    )
+    assert.deepEqual(
+      rows.map((r) => r.template),
+      ['booking_reminder_email', 'booking_sms_reminder'],
+    )
+    assert.equal(
+      rows[1].next_attempt_at.toISOString(),
+      new Date(MARDI_1600.getTime() - 2 * 60 * MINUTE).toISOString(),
+    )
+  })
+
+  it('la passe de conservation efface les coordonnées échues', async () => {
+    const maintenant = new Date()
+    const id = randomUUID()
+    const fin = new Date(maintenant.getTime() - 25 * 60 * MINUTE)
+    await insererHorsGardes(
+      admin,
+      `INSERT INTO bookings (id, starts_at, ends_at, slot, privacy_version, retention_until, sealed, status, contact_kms)
+       VALUES ($1, $2, $3, tstzrange($2, $3), 'v', $3::timestamptz + interval '1 year', $4, 'done', 'Y2lwaGVy')`,
+      [id, new Date(fin.getTime() - 30 * MINUTE), fin, Buffer.alloc(2096, 2)],
+    )
+    await runRetention(coffre, maintenant)
+    const { rows } = await envoi.query('SELECT contact_kms FROM bookings WHERE id = $1', [id])
+    assert.equal(rows[0].contact_kms, null)
   })
 
   it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {

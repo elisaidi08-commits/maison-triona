@@ -139,7 +139,8 @@ revoke all on function link_email_kms(bytea) from public;
 -- Ni l'un ni l'autre n'écrit `next_attempt_at` directement (garde-fou de la 3.3 : le site public ne
 -- choisit jamais l'heure d'un message, il ne pourrait pas retarder une notification) : la fonction
 -- n'accepte qu'un gabarit d'appel, pour un appel confirmé, à sa séquence actuelle, à une heure qui
--- n'est pas après son début.
+-- n'est pas après son début. Un appel sans coordonnées chiffrées (réservé sans clé serveur) : rien,
+-- sans erreur (un déplacement reprogramme sans savoir si l'appel a des rappels).
 create function enqueue_booking_message(
   p_id uuid, p_template text, p_booking uuid, p_sequence integer, p_send_at timestamptz
 ) returns void
@@ -153,12 +154,15 @@ begin
   if p_template not in ('booking_reminder_email', 'booking_sms_confirmation', 'booking_sms_reminder') then
     raise exception 'Gabarit d’appel inconnu' using errcode = 'check_violation';
   end if;
-  select b.status, b.sequence, b.starts_at into appel
+  select b.status, b.sequence, b.starts_at, b.contact_kms is not null as joignable into appel
     from public.bookings as b
    where b.id = p_booking;
   if not found or appel.status <> 'confirmed' or appel.sequence <> p_sequence
      or p_send_at > appel.starts_at then
     raise exception 'Message d’appel refusé' using errcode = 'check_violation';
+  end if;
+  if not appel.joignable then
+    return;
   end if;
   insert into public.outbox (id, template, booking_id, booking_sequence, next_attempt_at)
   values (p_id, p_template, p_booking, p_sequence, p_send_at);

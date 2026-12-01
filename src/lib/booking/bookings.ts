@@ -11,7 +11,7 @@ import type { BookingStatus } from './agenda.ts'
 import { callPhase, type CallPhase } from './manage.ts'
 import { listConfirmedCalls, loadSlotConfig } from './repository.ts'
 import { DEFAULT_BOOKING_SETTINGS } from './settings.ts'
-import type { PlannedMessage } from './reminders.ts'
+import { planReminders, type PlannedMessage } from './reminders.ts'
 import { computeSlots, type Slot } from './slots.ts'
 import {
   ACCESS_TOKEN_TTL_HOURS,
@@ -768,6 +768,52 @@ export async function cancelBookingLocked(
  * encore ouverts pour cet appel ; un refus d'un déclencheur (l'heure de la base dit que l'appel a
  * commencé, ou un créneau hors des bornes) rend `not-movable`.
  */
+/**
+ * Story 3.12 : après un déplacement (par la personne ou par Cat), programme les rappels du nouveau
+ * créneau à la séquence de l'appel, dans la transaction du déplacement. Le SMS de confirmation ne se
+ * renvoie pas ; le SMS de rappel est programmé sans savoir si la personne l'a choisi (il est
+ * abandonné à l'envoi si aucun numéro n'est gardé). Rien pour un appel sans coordonnées.
+ */
+async function scheduleRemindersAfterMove(
+  client: PoolClient,
+  bookingId: string,
+  now: Date,
+): Promise<void> {
+  const { rows } = await client.query<{ starts_at: Date; sequence: number }>(
+    'SELECT starts_at, sequence FROM bookings WHERE id = $1',
+    [bookingId],
+  )
+  const appel = rows[0]
+  if (!appel) return
+  const rappels = planReminders({ startsAt: appel.starts_at, now, sms: true }).filter(
+    (message) => message.template !== 'booking_sms_confirmation',
+  )
+  await enqueueBookingMessages(
+    client,
+    bookingId,
+    Number(appel.sequence),
+    rappels.map((message) => ({ ...message, id: randomUUID() })),
+  )
+}
+
+/** Story 3.12 : efface les coordonnées échues (`erase_expired_contacts`, rôle `coffre`). */
+export async function eraseExpiredContacts(
+  db: Db,
+  now: Date,
+): Promise<{ contacts: number; linkEmails: number }> {
+  assertValidDate(now, 'Date d’effacement')
+  return guard('eraseExpiredContacts', async () => {
+    const { rows } = await db.query<{ contacts: number; link_emails: number }>(
+      'SELECT contacts, link_emails FROM erase_expired_contacts($1)',
+      [now],
+    )
+    return {
+      contacts: Number(rows[0]?.contacts ?? 0),
+      linkEmails: Number(rows[0]?.link_emails ?? 0),
+    }
+  })
+}
+
 export async function moveBooking(
   pool: Pool,
   operation: string,
@@ -781,8 +827,9 @@ export async function moveBooking(
         const result = await moveBookingLocked(client, access, input.start, input.now)
         if (result.status === 'moved') {
           if (onMoved) await onMoved(client, result.call)
-          // 3.12 : effacer contact_kms et abandonner les rappels en attente de cet appel (puis
-          // programmer ceux du nouveau créneau), ici, dans cette transaction.
+          // 3.12 : les rappels du nouveau créneau, à la nouvelle séquence ; ceux de l'ancien sont
+          // abandonnés à l'envoi (séquence dépassée). Les coordonnées restent (même appel).
+          await scheduleRemindersAfterMove(client, result.call.id, input.now)
           // 3.3 / 3.12 : message de déplacement à la personne et invitation mise à jour à Cat
           // (boîte d'envoi), ici aussi.
         }
