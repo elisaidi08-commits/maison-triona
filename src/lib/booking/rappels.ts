@@ -9,7 +9,8 @@ import { randomUUID } from 'node:crypto'
 
 import type { ServerKey } from '../kms/scaleway.ts'
 import { openLinkEmail, sealBookingContact } from './contact.ts'
-import { planReminders, type PlannedMessage } from './reminders.ts'
+import type { BookingMessageTemplate } from '../outbox/repository.ts'
+import { planReminders } from './reminders.ts'
 
 const E164 = /^\+[1-9]\d{6,14}$/
 
@@ -32,7 +33,8 @@ export interface AdresseGardee {
 export interface PreparationRappels {
   statut: 'pret' | 'sans-cle' | 'sans-adresse' | 'echec'
   contactKms: string | null
-  rappels: (PlannedMessage & { id: string })[]
+  /** Messages à programmer : l'e-mail de confirmation (3.12 C), puis les rappels (`planReminders`). */
+  rappels: { template: BookingMessageTemplate; id: string }[]
 }
 
 export async function preparerRappels(
@@ -49,6 +51,8 @@ export async function preparerRappels(
     sms: boolean
     debut: Date
     maintenant: Date
+    /** Story 3.12 C (D81) : lien de gestion de l'appel, gardé chiffré avec les coordonnées. */
+    lienGestion?: string
   },
 ): Promise<PreparationRappels> {
   const rien = (statut: PreparationRappels['statut']): PreparationRappels => ({
@@ -66,12 +70,19 @@ export async function preparerRappels(
       email,
       phone,
       locale: entree.langue,
+      ...(entree.lienGestion === undefined ? {} : { manageToken: entree.lienGestion }),
     })
-    const rappels = planReminders({
-      startsAt: entree.debut,
-      now: entree.maintenant,
-      sms: phone !== null,
-    }).map((message) => ({ ...message, id: randomUUID() }))
+    const rappels = [
+      // L'e-mail de confirmation, seulement avec le lien de gestion (3.12 C, D81).
+      ...(entree.lienGestion === undefined
+        ? []
+        : [{ template: 'booking_confirmation_email' as const, id: randomUUID() }]),
+      ...planReminders({
+        startsAt: entree.debut,
+        now: entree.maintenant,
+        sms: phone !== null,
+      }).map((message) => ({ template: message.template, id: randomUUID() })),
+    ]
     return { statut: 'pret', contactKms, rappels }
   } catch {
     return rien('echec')

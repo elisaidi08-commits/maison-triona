@@ -272,3 +272,9 @@ Prérequis : 3.2, 3.3, 3.5. Point de contrôle : ④ (contact). La story 3.6 est
 - **Heure des messages** : calculée par la base (`enqueue_booking_message`), jamais fournie par le site public ou le coffre.
 - **Rappel de la veille** : il renvoie à la page Contact pour déplacer ou annuler (le lien de gestion n'est gardé qu'en empreinte) ; l'e-mail de confirmation avec invitation reste à faire (3.12 C).
 - **Déplacement** : les rappels du nouveau créneau sont programmés dans la transaction ; le SMS de rappel l'est sans savoir si la personne l'a choisi (abandonné à l'envoi sans numéro) ; le SMS de confirmation ne se renvoie pas.
+
+**01/12/2026, story 3.12 C (e-mails de l'appel à la personne, D81)** : `docs/architecture.md` §6.6 · `docs/privacy.md` §8 n° 14 · `docs/rgpd/registre-des-traitements.md` (T2) · `docs/email-deliverability.md` §1 · `docs/launch-checklist.md` §3 · `docs/decisions.md` (D81). Écarts avec cette spec :
+- **Invitation** (§4.5) : heures en UTC, sans bloc VTIMEZONE (comme le fichier téléchargé, lues par tous les agendas) ; jointe par TEM, type `text/calendar` à vérifier au premier envoi réel. `ORGANIZER` : `contact@maisontriona.com` `[À CONFIRMER]` (D47) ; la personne en `ATTENDEE`, déjà acceptée.
+- **Lien de gestion** : gardé chiffré avec les coordonnées (D81 n° 1), pour les reprises et le rappel de la veille.
+- **Annulation** : coordonnées gardées jusqu'à l'e-mail d'annulation (D81 n° 2), qui les efface ; remplace l'effacement immédiat de la PR n° 102.
+- **Cat** : ni e-mail ni invitation à Cat dans cette story (D81 n° 3) ; avec les options de la 3.13.

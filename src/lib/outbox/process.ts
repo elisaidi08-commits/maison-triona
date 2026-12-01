@@ -1,10 +1,12 @@
 import type { Pool } from 'pg'
 
-import { bookingPath } from '../../i18n/pathnames.ts'
+import { bookingPath, localizedPath, managePath } from '../../i18n/pathnames.ts'
 import { renderAccessLink, type LangueLien } from '../email/access-link.ts'
 import type { EmailConfig } from '../email/config.ts'
-import type { EmailTransport, SendResult, StatusResult } from '../email/tem.ts'
+import type { EmailTransport, OutgoingEmail, SendResult, StatusResult } from '../email/tem.ts'
 import { openBookingContact, type BookingContact } from '../booking/contact.ts'
+import { bookingInvitation } from '../email/booking-invitation.ts'
+import { renderBookingMessage, type BookingMessageKind } from '../email/booking-messages.ts'
 import { renderBookingReminder } from '../email/booking-reminder.ts'
 import { renderAlert, renderNotification } from '../email/templates.ts'
 import type { ServerKey } from '../kms/scaleway.ts'
@@ -19,6 +21,7 @@ import {
   markAccepted,
   markFailed,
   markRetry,
+  eraseCancelledContact,
   purgeOutbox,
   readBookingForMessage,
   recordDelivery,
@@ -230,10 +233,18 @@ async function sendBookingItem(
   }
   if (item.bookingId === null || item.bookingSequence === null) return echouer('render')
   const appel = await readBookingForMessage(pool, item.bookingId)
-  if (appel === null || appel.status !== 'confirmed') return abandonner('cancelled')
+  if (appel === null) return abandonner('cancelled')
+  const annule = appel.status === 'cancelled_by_guest' || appel.status === 'cancelled_by_house'
+  // L'e-mail d'annulation vise un appel annulé ; tous les autres, un appel confirmé (3.12 C).
+  if (template === 'booking_cancelled_email' ? !annule : appel.status !== 'confirmed') {
+    return abandonner('cancelled')
+  }
   if (appel.sequence !== item.bookingSequence) return abandonner('stale')
-  // Après le début de l'appel, un rappel n'a plus de sens (reprises comprises).
-  if (deps.now().getTime() >= appel.startsAt.getTime()) return abandonner('past')
+  // Après le début de l'appel, un message à venir n'a plus de sens (reprises comprises) ;
+  // l'annulation, elle, retire encore l'invitation.
+  if (template !== 'booking_cancelled_email' && deps.now().getTime() >= appel.startsAt.getTime()) {
+    return abandonner('past')
+  }
   if (appel.contactKms === null) return abandonner('no_contact')
   const cle = deps.serverKey ?? null
   if (cle === null) return echouer('kms_disabled')
@@ -245,10 +256,58 @@ async function sendBookingItem(
     return kmsRetryable(error) ? reprendre('kms_unavailable') : echouer('kms_failed')
   }
 
-  if (template === 'booking_reminder_email') {
+  if (template.endsWith('_email')) {
+    const site = deps.config.siteUrl.replace(/\/+$/, '')
+    const manageUrl =
+      contact.manageToken === undefined
+        ? undefined
+        : `${site}${managePath(contact.locale, contact.manageToken)}`
+    // Confirmation et déplacement donnent le lien de gestion : sans lui (appel réservé avant la
+    // 3.12 C), rien à envoyer.
+    if (
+      (template === 'booking_confirmation_email' || template === 'booking_moved_email') &&
+      manageUrl === undefined
+    ) {
+      return abandonner('no_link')
+    }
     let mail: RenderedEmail
+    let attachments: OutgoingEmail['attachments']
     try {
-      mail = renderBookingReminder({ locale: contact.locale, startsAt: appel.startsAt })
+      if (template === 'booking_reminder_email') {
+        mail = renderBookingReminder({
+          locale: contact.locale,
+          startsAt: appel.startsAt,
+          manageUrl,
+        })
+      } else {
+        const kind: BookingMessageKind =
+          template === 'booking_confirmation_email'
+            ? 'confirmation'
+            : template === 'booking_moved_email'
+              ? 'moved'
+              : appel.status === 'cancelled_by_house'
+                ? 'cancelled_by_house'
+                : 'cancelled_by_guest'
+        mail = renderBookingMessage({
+          kind,
+          locale: contact.locale,
+          startsAt: appel.startsAt,
+          manageUrl,
+          newCallUrl: `${site}${localizedPath('/contact/appel', contact.locale)}`,
+        })
+        attachments = [
+          bookingInvitation({
+            bookingId: item.bookingId,
+            start: appel.startsAt,
+            end: appel.endsAt,
+            sequence: appel.sequence,
+            locale: contact.locale,
+            attendee: contact.email,
+            method: template === 'booking_cancelled_email' ? 'CANCEL' : 'REQUEST',
+            now: deps.now(),
+          }),
+        ]
+      }
     } catch {
       return echouer('render')
     }
@@ -257,10 +316,13 @@ async function sendBookingItem(
       to: contact.email,
       subject: mail.subject,
       text: mail.text,
+      ...(attachments ? { attachments } : {}),
     })
     if (result.ok) {
       await markAccepted(pool, item.id, result.providerId, deps.now())
       logSafely(deps, 'sent', item.id)
+      // D81 : l'annulation partie, les coordonnées n'ont plus d'usage.
+      if (template === 'booking_cancelled_email') await eraseCancelledContact(pool, item.bookingId)
       return 'accepted'
     }
     return result.retryable ? reprendre(result.code) : echouer(result.code)

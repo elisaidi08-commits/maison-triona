@@ -3,7 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 
 import { withTransaction } from '../db/transaction.ts'
-import { enqueueAccessLink, enqueueBookingMessages } from '../outbox/repository.ts'
+import {
+  enqueueAccessLink,
+  enqueueBookingMessages,
+  type BookingMessageTemplate,
+} from '../outbox/repository.ts'
 import { VaultError } from '../vault/repository.ts'
 import { BOOKING_SEALED_BYTES } from '../vault/seal.ts'
 import { bookingWindow, type SlotConfig } from './config.ts'
@@ -11,7 +15,7 @@ import type { BookingStatus } from './agenda.ts'
 import { callPhase, type CallPhase } from './manage.ts'
 import { listConfirmedCalls, loadSlotConfig } from './repository.ts'
 import { DEFAULT_BOOKING_SETTINGS } from './settings.ts'
-import { planReminders, type PlannedMessage } from './reminders.ts'
+import { planReminders } from './reminders.ts'
 import { computeSlots, type Slot } from './slots.ts'
 import {
   ACCESS_TOKEN_TTL_HOURS,
@@ -342,7 +346,7 @@ export interface NewBooking {
    * Rappels à programmer (`planReminders`), écrits dans la transaction si `contactKms` existe ;
    * l'identifiant fourni sert au premier essai d'envoi (SMS de confirmation).
    */
-  reminders?: readonly (PlannedMessage & { id?: string })[]
+  reminders?: readonly { template: BookingMessageTemplate; id?: string }[]
 }
 
 export type BookingResult =
@@ -787,12 +791,24 @@ async function scheduleRemindersAfterMove(
   const rappels = planReminders({ startsAt: appel.starts_at, now, sms: true }).filter(
     (message) => message.template !== 'booking_sms_confirmation',
   )
-  await enqueueBookingMessages(
-    client,
-    bookingId,
-    Number(appel.sequence),
-    rappels.map((message) => ({ template: message.template, id: randomUUID() })),
+  // 3.12 C : l'e-mail de déplacement (invitation mise à jour), puis les rappels du nouveau créneau.
+  await enqueueBookingMessages(client, bookingId, Number(appel.sequence), [
+    { template: 'booking_moved_email', id: randomUUID() },
+    ...rappels.map((message) => ({ template: message.template, id: randomUUID() })),
+  ])
+}
+
+/** 3.12 C (D81) : programme l'e-mail d'annulation d'un appel qu'on vient d'annuler (sa séquence). */
+async function scheduleCancellationEmail(client: PoolClient, bookingId: string): Promise<void> {
+  const { rows } = await client.query<{ sequence: number }>(
+    'SELECT sequence FROM bookings WHERE id = $1',
+    [bookingId],
   )
+  const appel = rows[0]
+  if (!appel) return
+  await enqueueBookingMessages(client, bookingId, Number(appel.sequence), [
+    { template: 'booking_cancelled_email', id: randomUUID() },
+  ])
 }
 
 /** Story 3.12 : efface les coordonnées échues (`erase_expired_contacts`, rôle `coffre`). */
@@ -829,8 +845,7 @@ export async function moveBooking(
           // 3.12 : les rappels du nouveau créneau, à la nouvelle séquence ; ceux de l'ancien sont
           // abandonnés à l'envoi (séquence dépassée). Les coordonnées restent (même appel).
           await scheduleRemindersAfterMove(client, result.call.id, input.now)
-          // 3.3 / 3.12 : message de déplacement à la personne et invitation mise à jour à Cat
-          // (boîte d'envoi), ici aussi.
+          // Invitation mise à jour chez Cat : avec ses notifications (3.13).
         }
         return result
       }),
@@ -870,10 +885,11 @@ export async function cancelBooking(
         const result = await cancelBookingLocked(client, access, input.now)
         if (result === 'cancelled') {
           if (onCancelled) await onCancelled(client, call.id)
-          // 3.12 : effacer contact_kms et abandonner les rappels en attente de cet appel, ici, dans
-          // cette transaction.
-          // 3.3 / 3.12 : message d'annulation à la personne (« annulé par la maison » : avec un lien
-          // pour choisir un autre créneau, §3.2) et invitation retirée chez Cat, ici aussi.
+          // 3.12 C (D81) : l'e-mail d'annulation à la personne (« annulé par la maison » : avec un
+          // lien pour un autre appel), qui retire l'invitation ; les rappels en attente sont
+          // abandonnés à l'envoi, les coordonnées effacées après l'e-mail. L'invitation chez Cat
+          // viendra avec ses notifications (3.13).
+          await scheduleCancellationEmail(client, call.id)
         }
         return result
       }),

@@ -15,8 +15,16 @@ const ZONE = 'Europe/Brussels'
 const NBSP = ' '
 const insecable = (texte: string) => texte.replace(/ /g, NBSP)
 
-export function renderBookingReminder(input: { locale: Langue; startsAt: Date }): RenderedEmail {
+export function renderBookingReminder(input: {
+  locale: Langue
+  startsAt: Date
+  /** Story 3.12 C : page de gestion ; absente d'un appel réservé avant (renvoi à la page Contact). */
+  manageUrl?: string
+}): RenderedEmail {
   const { locale, startsAt } = input
+  if (input.manageUrl !== undefined && !/^https:\/\/[^\s]+$/.test(input.manageUrl)) {
+    throw new RangeError('Lien invalide.')
+  }
   if (locale !== 'fr' && locale !== 'en') throw new RangeError('Langue inconnue.')
   if (!(startsAt instanceof Date) || Number.isNaN(startsAt.getTime())) {
     throw new RangeError('Date invalide.')
@@ -33,7 +41,11 @@ export function renderBookingReminder(input: { locale: Langue; startsAt: Date })
         'Bonjour,',
         '',
         `Nous vous appelons demain, ${jourMinuscule} à ${heure} (heure de Bruxelles).`,
-        'Pour déplacer ou annuler cet appel, il vous suffit de nous écrire depuis la page Contact de notre site.',
+        ...(input.manageUrl === undefined
+          ? [
+              'Pour déplacer ou annuler cet appel, il vous suffit de nous écrire depuis la page Contact de notre site.',
+            ]
+          : ['', `Pour déplacer ou annuler cet appel${NBSP}:`, input.manageUrl]),
         '',
         'À demain,',
         'Maison Triona',
@@ -47,7 +59,11 @@ export function renderBookingReminder(input: { locale: Langue; startsAt: Date })
       'Hello,',
       '',
       `We will call you tomorrow, ${insecable(libelleJour(date, 'en'))} at ${heure} (Brussels time).`,
-      'To rearrange or cancel this call, simply write to us from the Contact page of our website.',
+      ...(input.manageUrl === undefined
+        ? [
+            'To rearrange or cancel this call, simply write to us from the Contact page of our website.',
+          ]
+        : ['', 'To rearrange or cancel this call:', input.manageUrl]),
       '',
       'Speak to you tomorrow,',
       'Maison Triona',

@@ -165,3 +165,24 @@ describe('invitation .ics', () => {
     assert.throws(() => buildIcs({ ...EVENEMENT, method: 'REQUEST' as 'PUBLISH' }), RangeError)
   })
 })
+
+describe('invitation envoyée par e-mail (3.12 C)', () => {
+  it('REQUEST : la personne en participante, déjà acceptée, même UID et séquence', () => {
+    const l = lignes(
+      buildIcs({ ...EVENEMENT, method: 'REQUEST', sequence: 1, attendee: 'personne@exemple.test' }),
+    )
+    assert.ok(l.includes('METHOD:REQUEST'))
+    assert.ok(l.includes('SEQUENCE:1'))
+    assert.ok(
+      l.includes(
+        'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:personne@exemple.test',
+      ),
+    )
+    assert.ok(l.includes('STATUS:CONFIRMED'))
+  })
+
+  it('REQUEST sans participant, ou participant malformé : refusé', () => {
+    assert.throws(() => buildIcs({ ...EVENEMENT, method: 'REQUEST' }), RangeError)
+    assert.throws(() => buildIcs({ ...EVENEMENT, method: 'CANCEL', attendee: 'a;b@c' }), RangeError)
+  })
+})

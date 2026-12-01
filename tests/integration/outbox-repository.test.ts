@@ -775,14 +775,21 @@ describe('boîte d’envoi : statuts', () => {
     assert.equal(await count(), 3)
   })
 
-  it('purgeOutbox n’efface que les lignes antérieures à la date', async () => {
+  it('purgeOutbox n’efface que les messages terminés antérieurs à la date', async () => {
     const old = await insertPending({ createdAt: at(-60) })
     const edge = await insertPending({ createdAt: T0 })
     const recent = await insertPending({ createdAt: at(60) })
+    const waiting = await insertPending({ createdAt: at(-60) })
+    await pool.query(
+      "UPDATE outbox SET status = 'failed', last_error = 'http_400' WHERE id = ANY($1)",
+      [[old, edge, recent]],
+    )
     assert.equal(await purgeOutbox(pool, T0), 1)
     assert.equal(await row(old), undefined)
     assert.ok(await row(edge))
     assert.ok(await row(recent))
+    // Un message encore en attente (rappel d'un appel lointain, 3.12 C) n'est jamais purgé.
+    assert.ok(await row(waiting))
   })
 })
 

@@ -150,14 +150,19 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     }
   })
 
-  it('une annulation efface aussitôt les coordonnées ; les rappels sont abandonnés à l’envoi', async () => {
+  it('une annulation garde les coordonnées et programme l’e-mail d’annulation (D81)', async () => {
     const { bookingId, gestion } = await reserverAvecRappels(true)
     const resultat = await cancelBookingByToken(site, { token: gestion, now: MAINTENANT })
     assert.equal(resultat, 'cancelled')
-    const { rows } = await envoi.query('SELECT status, contact_kms FROM bookings WHERE id = $1', [
+    const { rows } = await envoi.query('SELECT sequence, contact_kms FROM bookings WHERE id = $1', [
       bookingId,
     ])
-    assert.equal(rows[0].contact_kms, null)
+    assert.ok(rows[0].contact_kms, 'gardées jusqu’à l’e-mail d’annulation')
+    const { rows: messages } = await admin.query(
+      `SELECT booking_sequence FROM outbox WHERE booking_id = $1 AND template = 'booking_cancelled_email'`,
+      [bookingId],
+    )
+    assert.deepEqual(messages, [{ booking_sequence: rows[0].sequence }])
   })
 
   it('sans coordonnées chiffrées : l’appel est réservé, aucun rappel', async () => {
@@ -317,10 +322,10 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     )
     assert.deepEqual(
       rows.map((r) => r.template),
-      ['booking_reminder_email', 'booking_sms_reminder'],
+      ['booking_moved_email', 'booking_reminder_email', 'booking_sms_reminder'],
     )
     assert.equal(
-      rows[1].next_attempt_at.toISOString(),
+      rows[2].next_attempt_at.toISOString(),
       new Date(MARDI_1600.getTime() - 2 * 60 * MINUTE).toISOString(),
     )
   })
@@ -338,6 +343,40 @@ describe('rappels et SMS (3.12, migration 0015)', () => {
     await runRetention(coffre, maintenant)
     const { rows } = await envoi.query('SELECT contact_kms FROM bookings WHERE id = $1', [id])
     assert.equal(rows[0].contact_kms, null)
+  })
+
+  it('droits (3.12 C) : pas d’annulation forgée, pas de déplacement à la séquence 0, effacement réservé à envoi', async () => {
+    const { bookingId } = await reserverAvecRappels(true)
+    const programmer = (pool: pg.Pool, template: string) =>
+      pool.query('SELECT enqueue_booking_message($1, $2, $3, 0) AS ok', [
+        randomUUID(),
+        template,
+        bookingId,
+      ])
+    // Un e-mail d'annulation pour un appel confirmé : refusé, par le site public comme par le coffre.
+    await assert.rejects(programmer(site, 'booking_cancelled_email'), CONTROLE)
+    await assert.rejects(programmer(coffre, 'booking_cancelled_email'), CONTROLE)
+    // Un e-mail de déplacement à la séquence 0 (aucun déplacement) : rien.
+    const { rows: deplacement } = await programmer(site, 'booking_moved_email')
+    assert.equal(deplacement[0].ok, false)
+    // L'effacement après annulation : au seul rôle envoi, et jamais pour un appel confirmé.
+    const { rows: droits } = await admin.query(
+      `SELECT r AS role, has_function_privilege(r, 'erase_cancelled_contact(uuid)', 'execute') AS peut
+         FROM unnest(ARRAY['site_public', 'coffre', 'envoi']) AS r ORDER BY r`,
+    )
+    assert.deepEqual(droits, [
+      { role: 'coffre', peut: false },
+      { role: 'envoi', peut: true },
+      { role: 'site_public', peut: false },
+    ])
+    const { rows: efface } = await envoi.query('SELECT erase_cancelled_contact($1) AS ok', [
+      bookingId,
+    ])
+    assert.equal(efface[0].ok, false)
+    const { rows: reste } = await envoi.query('SELECT contact_kms FROM bookings WHERE id = $1', [
+      bookingId,
+    ])
+    assert.ok(reste[0].contact_kms)
   })
 
   it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {

@@ -14,6 +14,18 @@ export interface OutgoingEmail {
   to: string
   subject: string
   text: string
+  /**
+   * Pièces jointes (story 3.12 C : l'invitation .ics), contenu en base64 (SDK officiel de TEM,
+   * `CreateEmailRequestAttachment`, lu le 01/12/2026). `[À VÉRIFIER au premier envoi réel]` : que TEM
+   * accepte le type `text/calendar`.
+   */
+  attachments?: readonly EmailAttachment[]
+}
+
+export interface EmailAttachment {
+  name: string
+  type: string
+  content: string
 }
 
 export type SendResult =
@@ -124,6 +136,15 @@ export function createTemTransport(options: {
             to: [{ email: message.to }],
             subject: message.subject,
             text: message.text,
+            ...(message.attachments && message.attachments.length > 0
+              ? {
+                  attachments: message.attachments.map(({ name, type, content }) => ({
+                    name,
+                    type,
+                    content,
+                  })),
+                }
+              : {}),
             project_id: options.projectId,
           }),
         },

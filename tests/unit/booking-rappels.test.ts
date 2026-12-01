@@ -103,3 +103,27 @@ test('sans clé, sans adresse gardée ou en panne : aucun rappel, jamais d’err
   )
   assert.equal(mauvaiseCle.statut, 'echec')
 })
+
+test('avec le lien de gestion (3.12 C) : l’e-mail de confirmation en tête, et le lien chiffré', async () => {
+  const cle = createMemoryKey()
+  const emailKms = await sealLinkEmail(cle, LIEN, 'personne-factice@exemple.test')
+  const lien = 'c'.repeat(43)
+  const resultat = await preparerRappels(
+    { cle, lireAdresse: async () => ({ id: LIEN, emailKms }) },
+    {
+      jetonHash: Buffer.alloc(32, 1),
+      bookingId: APPEL,
+      telephone: '+32 470 11 22 33',
+      langue: 'fr',
+      sms: false,
+      debut: DEBUT,
+      maintenant: MAINTENANT,
+      lienGestion: lien,
+    },
+  )
+  assert.deepEqual(
+    resultat.rappels.map((r) => r.template),
+    ['booking_confirmation_email', 'booking_reminder_email'],
+  )
+  assert.equal((await openBookingContact(cle, APPEL, resultat.contactKms!)).manageToken, lien)
+})
