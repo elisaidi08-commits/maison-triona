@@ -22,6 +22,8 @@ import { SERVICE_MEDIA, type Service } from '@/lib/services'
 // Aucun tarif, aucune liste de prestataires, aucune promesse médicale.
 // Prototype MT-03 (P02, passage de pièce) : sur la conciergerie, l'image porte le même nom que
 // l'image collante de l'accueil ; elle s'y déplace sur un lien « vers-piece », jamais au retour.
+// Sur une page de service (titre en h1), l'image est l'élément LCP, au bas du premier écran en
+// mobile : chargée tout de suite, en priorité haute (story 5.3 ; en lazy, LCP mobile de 2,1 à 2,8 s).
 
 type SceneServiceProps = {
   service: Service
@@ -132,6 +134,7 @@ export async function SceneService({
                 mobile={image.mobile}
                 alt={t(`${service.key}.imageAlt`)}
                 sizes="(min-width: 64rem) 50vw, 100vw"
+                priority={heading === 'h1'}
               />
             </div>
           </ViewTransition>
@@ -141,6 +144,7 @@ export async function SceneService({
             mobile={image.mobile}
             alt={t(`${service.key}.imageAlt`)}
             sizes="(min-width: 64rem) 50vw, 100vw"
+            priority={heading === 'h1'}
           />
         )}
         {image.video ? (
