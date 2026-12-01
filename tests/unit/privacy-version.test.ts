@@ -35,6 +35,8 @@ const EMPREINTES: Record<string, string> = {
   // Appel (3.11, 3.12, 3.12 C) : adresse gardée chiffrée par la clé serveur, lien de gestion,
   // e-mails et SMS à la personne (seven), conservation après une annulation (D78, D81), limites.
   '2026-12-01.2': 'cf9388017254d6e5d0bd9af085da2f4d85a02069ad2855f914547f391b4ea30d',
+  // Limites : recoupement possible dans les statistiques avec peu de visiteurs (risque n° 12, D85).
+  '2026-12-01.3': 'bebaa48bef6cc0bf46271ea18e3eb8efdd4849de4f5864f0b377a17637b3f25c',
 }
 
 describe('PRIVACY_POLICY_VERSION', () => {

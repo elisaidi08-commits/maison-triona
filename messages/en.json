@@ -673,6 +673,7 @@
           "The link to choose your time is sent to the address entered to receive it, and we cannot check that it is yours. If it reaches you without your having asked for it, simply ignore it: it expires on its own after 48 hours. We keep this address encrypted until the link expires, then erase it.",
           "To write to you, our server, at our host in the United States, must be able to read your email address and, if you chose text messages, your number. They are kept encrypted, but if our server were compromised, they could be read until they are erased.",
           "Our emails and text messages carry the name of the house: in a shared inbox or on a lock screen, they show that you are in touch with us, never the service you are interested in.",
+          "With few visitors, our statistics, although they only count totals, could let someone guess that a person viewed a service and then wrote to us, by cross-checking the day, the city and the page. Only the house has access to them, and they contain no name, no address and no identifier.",
           "Once the call is arranged, the site does not let you opt out of text messages. In Belgium, where they are sent from a short code, a “STOP” reply only reaches us if our provider passes it on. To stop receiving them, write to us."
         ]
       },

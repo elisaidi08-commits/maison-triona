@@ -679,6 +679,7 @@
           "Le lien pour choisir votre créneau part à l’adresse saisie pour le recevoir, sans que nous puissions vérifier qu’elle est la vôtre. S’il vous parvient sans que vous l’ayez demandé, ignorez-le : il expire de lui-même au bout de 48 heures. Nous gardons cette adresse chiffrée jusqu’à l’expiration du lien, puis nous l’effaçons.",
           "Pour vous écrire, notre serveur, chez notre hébergeur aux États-Unis, doit pouvoir lire votre adresse e‑mail et, si vous avez choisi les SMS, votre numéro. Ils sont gardés chiffrés, mais si notre serveur était piraté, ils pourraient être lus jusqu’à leur effacement.",
           "Nos e‑mails et nos SMS portent le nom de la maison : dans une boîte de réception partagée ou sur un écran verrouillé, ils montrent que vous êtes en contact avec nous, mais jamais le service qui vous intéresse.",
+          "Avec peu de visiteurs, nos statistiques, bien qu’elles ne comptent que des totaux, pourraient laisser deviner qu’une personne a consulté un service puis nous a écrit, en croisant le jour, la ville et la page. Seule la maison y a accès, et elles ne contiennent ni nom, ni adresse, ni identifiant.",
           "Une fois l’appel convenu, le site ne permet pas de renoncer aux SMS. En Belgique, où ils partent d’un numéro court, une réponse « STOP » ne nous parvient que si notre fournisseur nous la transmet. Pour ne plus en recevoir, écrivez-nous."
         ]
       },
