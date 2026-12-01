@@ -53,3 +53,24 @@ test('e-mail d’un lien : lié à l’identifiant du jeton', async () => {
   assert.equal(await openLinkEmail(key, BOOKING, sealed), 'personne@example.org')
   await assert.rejects(openLinkEmail(key, OTHER, sealed))
 })
+
+test('le lien de gestion (3.12 C) voyage chiffré avec les coordonnées, au bon format seulement', async () => {
+  const key = createMemoryKey()
+  const lien = 'a'.repeat(43)
+  const sealed = await sealBookingContact(key, BOOKING, {
+    email: 'personne@example.org',
+    phone: null,
+    locale: 'fr',
+    manageToken: lien,
+  })
+  assert.equal((await openBookingContact(key, BOOKING, sealed)).manageToken, lien)
+  await assert.rejects(
+    sealBookingContact(key, BOOKING, {
+      email: 'personne@example.org',
+      phone: null,
+      locale: 'fr',
+      manageToken: 'trop-court',
+    }),
+    RangeError,
+  )
+})

@@ -49,6 +49,8 @@ export async function preparerRappels(
     sms: boolean
     debut: Date
     maintenant: Date
+    /** Story 3.12 C (D81) : lien de gestion de l'appel, gardé chiffré avec les coordonnées. */
+    lienGestion?: string
   },
 ): Promise<PreparationRappels> {
   const rien = (statut: PreparationRappels['statut']): PreparationRappels => ({
@@ -66,6 +68,7 @@ export async function preparerRappels(
       email,
       phone,
       locale: entree.langue,
+      ...(entree.lienGestion === undefined ? {} : { manageToken: entree.lienGestion }),
     })
     const rappels = planReminders({
       startsAt: entree.debut,
