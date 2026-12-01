@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { sealBookingContact, type BookingContact } from '../../src/lib/booking/contact.ts'
+import { migrate } from '../../src/lib/db/migrate.ts'
+import type { EmailConfig } from '../../src/lib/email/config.ts'
+import type { EmailTransport, OutgoingEmail } from '../../src/lib/email/tem.ts'
+import { createMemoryKey } from '../../src/lib/kms/memory.ts'
+import type { ServerKey } from '../../src/lib/kms/scaleway.ts'
+import { sendItem, type OutboxDeps, type OutboxLogStatus } from '../../src/lib/outbox/process.ts'
+import { claimOne, listAccepted } from '../../src/lib/outbox/repository.ts'
+import type { OutgoingSms, SmsSendResult, SmsTransport } from '../../src/lib/sms/seven.ts'
+import { applyRoles, envoiPool, insererHorsGardes, resetDatabase, testPool } from './helpers.ts'
+
+// Envoi des messages d'un appel (story 3.12, tâche 8) : transports simulés (TEM, seven), clé serveur
+// locale (double des tests), base réelle. Aucune donnée réelle.
+
+const MIGRATIONS = fileURLToPath(new URL('../../db/migrations', import.meta.url))
+const MINUTE = 60_000
+const CONTACT: BookingContact = {
+  email: 'personne-factice@exemple.test',
+  phone: '+32470000000',
+  locale: 'fr',
+}
+const CONFIG: EmailConfig = {
+  temSecretKey: 'cle-secrete-de-test',
+  temProjectId: '6f1c1c3e-2b8a-4c55-9a0f-0d3f5b2e7a41',
+  from: { email: 'maison@exemple.invalid', name: 'Maison Triona' },
+  notifyTo: 'cat@exemple.invalid',
+  alertTo: 'sady@exemple.invalid',
+  siteUrl: 'https://maisontriona.test',
+}
+
+const admin = testPool()
+const pool = envoiPool()
+const cle = createMemoryKey()
+
+interface Banc {
+  deps: OutboxDeps
+  mails: OutgoingEmail[]
+  sms: OutgoingSms[]
+  logs: [OutboxLogStatus, string][]
+}
+
+function banc(
+  options: { smsResult?: SmsSendResult; sansSms?: boolean; cle?: ServerKey | null } = {},
+): Banc {
+  const mails: OutgoingEmail[] = []
+  const sms: OutgoingSms[] = []
+  const logs: [OutboxLogStatus, string][] = []
+  const transport: EmailTransport = {
+    async send(message) {
+      const n = mails.push(message)
+      return { ok: true, providerId: `tem-${n}` }
+    },
+    async status() {
+      return { ok: true, state: 'pending', flags: [] }
+    },
+  }
+  const smsTransport: SmsTransport = {
+    async send(message) {
+      sms.push(message)
+      return options.smsResult ?? { ok: true, providerId: '7771', parts: 1 }
+    },
+  }
+  return {
+    deps: {
+      pool,
+      transport,
+      config: CONFIG,
+      now: () => new Date(),
+      newId: () => randomUUID(),
+      log: (status, id) => logs.push([status, id]),
+      serverKey: options.cle === undefined ? cle : options.cle,
+      sms: options.sansSms ? null : { transport: smsTransport, sender: 'Triona' },
+    },
+    mails,
+    sms,
+    logs,
+  }
+}
+
+async function poserAppel(
+  options: {
+    statut?: string
+    sequence?: number
+    contact?: BookingContact | null
+    dansMinutes?: number
+  } = {},
+): Promise<{ id: string; debut: Date }> {
+  const id = randomUUID()
+  const debut = new Date(Date.now() + (options.dansMinutes ?? 24 * 60) * MINUTE)
+  const fin = new Date(debut.getTime() + 30 * MINUTE)
+  const contact = options.contact === undefined ? CONTACT : options.contact
+  const contactKms = contact === null ? null : await sealBookingContact(cle, id, contact)
+  const statut = options.statut ?? 'confirmed'
+  await insererHorsGardes(
+    admin,
+    `INSERT INTO bookings (id, starts_at, ends_at, slot, privacy_version, retention_until, sealed,
+       status, sequence, contact_kms)
+     VALUES ($1, $2, $3, tstzrange($2, $3), 'v', $3::timestamptz + interval '1 year', $4, $5, $6, $7)`,
+    [
+      id,
+      debut,
+      fin,
+      statut.startsWith('cancelled') ? null : Buffer.alloc(2096, 4),
+      statut,
+      options.sequence ?? 0,
+      contactKms,
+    ],
+  )
+  return { id, debut }
+}
+
+async function envoyer(banc: Banc, template: string, bookingId: string, sequence = 0) {
+  const id = randomUUID()
+  await admin.query(
+    `INSERT INTO outbox (id, template, booking_id, booking_sequence, next_attempt_at)
+     VALUES ($1, $2, $3, $4, now() - interval '1 minute')`,
+    [id, template, bookingId, sequence],
+  )
+  const item = await claimOne(pool, id, new Date())
+  assert.ok(item, 'message dû')
+  const issue = await sendItem(banc.deps, item)
+  const { rows } = await admin.query(
+    'SELECT status, last_error, provider_id, next_attempt_at FROM outbox WHERE id = $1',
+    [id],
+  )
+  return { id, issue, ligne: rows[0] }
+}
+
+async function alertes(): Promise<number> {
+  const { rows } = await admin.query(
+    "SELECT count(*)::int AS n FROM outbox WHERE template = 'technical_alert'",
+  )
+  return rows[0].n
+}
+
+describe('envoi des messages d’un appel (3.12)', () => {
+  before(async () => {
+    await resetDatabase(admin)
+    await migrate(admin, MIGRATIONS)
+    await applyRoles(admin)
+  })
+  beforeEach(async () => {
+    await admin.query('DELETE FROM outbox')
+    await admin.query('DELETE FROM bookings')
+  })
+  after(async () => {
+    await pool.end()
+    await admin.end()
+  })
+
+  it('l’e-mail de la veille part à l’adresse déchiffrée, dans la langue de la personne', async () => {
+    const b = banc()
+    const appel = await poserAppel({ contact: { ...CONTACT, locale: 'en' } })
+    const { issue, ligne } = await envoyer(b, 'booking_reminder_email', appel.id)
+    assert.equal(issue, 'accepted')
+    assert.equal(ligne.status, 'accepted')
+    assert.equal(b.mails.length, 1)
+    assert.equal(b.mails[0]!.to, CONTACT.email)
+    assert.match(b.mails[0]!.subject, /Your call tomorrow/)
+  })
+
+  it('le SMS de rappel part au numéro déchiffré, valable deux heures, sans lien', async () => {
+    const b = banc()
+    const appel = await poserAppel()
+    const { id, issue, ligne } = await envoyer(b, 'booking_sms_reminder', appel.id)
+    assert.equal(issue, 'accepted')
+    assert.equal(ligne.provider_id, '7771')
+    assert.equal(b.sms.length, 1)
+    assert.equal(b.sms[0]!.to, CONTACT.phone)
+    assert.equal(b.sms[0]!.from, 'Triona')
+    assert.equal(b.sms[0]!.foreignId, id)
+    assert.equal(b.sms[0]!.validForMinutes, 120)
+    assert.match(b.sms[0]!.text, /^Maison Triona/)
+    assert.doesNotMatch(b.sms[0]!.text, /https?:|www\./)
+    // Un SMS n'entre pas dans le suivi de livraison des e-mails (TEM).
+    assert.equal((await listAccepted(pool, 10)).length, 0)
+  })
+
+  it('appel annulé, séquence dépassée, coordonnées effacées : abandon sans alerte, rien ne part', async () => {
+    const b = banc()
+    const annule = await poserAppel({ statut: 'cancelled_by_guest' })
+    const deplace = await poserAppel({ sequence: 1, dansMinutes: 25 * 60 })
+    const efface = await poserAppel({ contact: null, dansMinutes: 26 * 60 })
+    for (const [appel, sequence, code] of [
+      [annule.id, 0, 'cancelled'],
+      [deplace.id, 0, 'stale'],
+      [efface.id, 0, 'no_contact'],
+    ] as const) {
+      const { issue, ligne } = await envoyer(b, 'booking_sms_reminder', appel, sequence)
+      assert.equal(issue, 'failed', code)
+      assert.equal(ligne.last_error, code)
+    }
+    assert.equal(b.sms.length + b.mails.length, 0)
+    assert.equal(await alertes(), 0)
+    assert.ok(b.logs.every(([statut]) => statut === 'abandoned'))
+  })
+
+  it('sans configuration SMS : le SMS est abandonné, l’e-mail du même appel part', async () => {
+    const b = banc({ sansSms: true })
+    const appel = await poserAppel()
+    const sms = await envoyer(b, 'booking_sms_reminder', appel.id)
+    assert.equal(sms.ligne.last_error, 'sms_disabled')
+    const mail = await envoyer(b, 'booking_reminder_email', appel.id)
+    assert.equal(mail.issue, 'accepted')
+    assert.equal(await alertes(), 0)
+  })
+
+  it('numéro absent (SMS non choisi) : SMS abandonné sans alerte', async () => {
+    const b = banc()
+    const appel = await poserAppel({ contact: { ...CONTACT, phone: null } })
+    const { ligne } = await envoyer(b, 'booking_sms_confirmation', appel.id)
+    assert.equal(ligne.last_error, 'no_phone')
+    assert.equal(await alertes(), 0)
+  })
+
+  it('Key Manager injoignable : reprise plus tard ; clé absente : échec avec alerte', async () => {
+    const enPanne: ServerKey = {
+      encrypt: async () => {
+        throw new Error('kms_network')
+      },
+      decrypt: async () => {
+        throw new Error('kms_network')
+      },
+    }
+    const appel = await poserAppel()
+    const reprise = await envoyer(banc({ cle: enPanne }), 'booking_reminder_email', appel.id)
+    assert.equal(reprise.issue, 'retry')
+    assert.equal(reprise.ligne.status, 'pending')
+    assert.ok(reprise.ligne.next_attempt_at.getTime() > Date.now())
+    const sansCle = await envoyer(banc({ cle: null }), 'booking_reminder_email', appel.id)
+    assert.equal(sansCle.ligne.last_error, 'kms_disabled')
+    assert.equal(await alertes(), 1)
+  })
+
+  it('STOP signalé par seven : abandon sans alerte ; doublon bloqué par seven : déjà parti', async () => {
+    const appel = await poserAppel()
+    const stop = await envoyer(
+      banc({ smsResult: { ok: false, retryable: false, code: 'unsubscribed' } }),
+      'booking_sms_reminder',
+      appel.id,
+    )
+    assert.equal(stop.ligne.last_error, 'unsubscribed')
+    assert.equal(await alertes(), 0)
+    const doublon = await envoyer(
+      banc({ smsResult: { ok: false, retryable: false, code: 'duplicate' } }),
+      'booking_sms_confirmation',
+      appel.id,
+    )
+    assert.equal(doublon.issue, 'accepted')
+    assert.equal(doublon.ligne.status, 'accepted')
+  })
+})

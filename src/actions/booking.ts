@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 
 import { bookingPath, localizedPath, managePath } from '@/i18n/pathnames'
 import { retenirEtat } from '@/lib/booking/action-state'
@@ -20,7 +21,10 @@ import { smsPropose } from '@/lib/booking/options'
 import { preparerRappels } from '@/lib/booking/rappels'
 import { deriveManageToken, hashToken, isTokenFormat } from '@/lib/booking/tokens'
 import { getEnvoiPool, getPool } from '@/lib/db/pool'
+import { emailConfigFromEnv } from '@/lib/email/config'
 import { serverKeyFromEnv } from '@/lib/kms/server'
+import { createOutboxDeps } from '@/lib/outbox/deps'
+import { sendNow } from '@/lib/outbox/process'
 import { PRIVACY_POLICY_VERSION } from '@/lib/privacy'
 import { limiterDebit } from '@/lib/rate-limit'
 import { empreinte, reseauIp } from '@/lib/security/empreinte'
@@ -69,6 +73,7 @@ type Statut =
   | 'booked'
   | 'already-booked'
   | 'kms:failed'
+  | 'failed:after'
   | 'rejected:rate'
   | 'rate:unavailable'
   | 'failed:rate'
@@ -231,7 +236,29 @@ export async function reserverAppel(
       break
     case 'booked':
       journaliser('booked')
+      envoyerConfirmationSms(preparation.rappels)
       break
   }
   redirect(managePath(locale, gestion))
+}
+
+// Story 3.12 (D77 n° 3) : premier essai du SMS de confirmation, après la réponse (`after()`), comme
+// la notification de la 3.3. Sans configuration d'envoi, ou si l'essai échoue, la tâche planifiée le
+// reprend (toutes les 5 minutes). Ne lève jamais.
+function envoyerConfirmationSms(rappels: readonly { id: string; template: string }[]): void {
+  const confirmation = rappels.find((rappel) => rappel.template === 'booking_sms_confirmation')
+  if (!confirmation) return
+  try {
+    after(async () => {
+      try {
+        const config = emailConfigFromEnv(process.env)
+        if (config === null) return
+        await sendNow(createOutboxDeps(config), confirmation.id)
+      } catch {
+        journaliser('failed:after')
+      }
+    })
+  } catch {
+    journaliser('failed:after')
+  }
 }
