@@ -39,7 +39,10 @@ describe('poolConfigFromEnv', () => {
       assert.throws(
         () => poolConfigFromEnv({ DATABASE_URL: URL_WITH_SECRET, VERCEL_ENV }),
         (error: Error) => {
-          assert.equal(error.message, 'TLS obligatoire sur Vercel : DATABASE_CA_CERT manquant')
+          assert.equal(
+            error.message,
+            'TLS obligatoire sur un déploiement : DATABASE_CA_CERT manquant',
+          )
           assert.ok(!error.message.includes('motdepasse-factice'))
           return true
         },
@@ -78,7 +81,7 @@ describe('coffrePoolConfigFromEnv', () => {
     assert.throws(
       () => coffrePoolConfigFromEnv({ COFFRE_DATABASE_URL: COFFRE, VERCEL_ENV: 'preview' }),
       {
-        message: 'TLS obligatoire sur Vercel : DATABASE_CA_CERT manquant',
+        message: 'TLS obligatoire sur un déploiement : DATABASE_CA_CERT manquant',
       },
     )
     assert.throws(

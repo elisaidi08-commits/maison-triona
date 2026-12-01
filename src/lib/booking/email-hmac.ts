@@ -17,6 +17,7 @@
  * Fonctions pures, imports relatifs : testé par node --test.
  */
 import { createHmac } from 'node:crypto'
+import { estDeploye, estProduction } from '../deploiement.ts'
 
 export const SECRET_ADRESSE_VARIABLE = 'BOOKING_EMAIL_HMAC_SECRET'
 const FORMAT = /^[\x21-\x7e]{32,512}$/
@@ -28,8 +29,8 @@ type Environnement = Record<string, string | undefined>
 export function secretEmpreinteAdresse(env: Environnement = process.env): string | null {
   const brut = env[SECRET_ADRESSE_VARIABLE]
   if (brut === undefined || brut.trim() === '') {
-    // Repli de développement : ni sur Vercel, ni pour un serveur de production lancé ailleurs.
-    return env.VERCEL_ENV || env.NODE_ENV === 'production' ? null : REPLI_DEVELOPPEMENT
+    // Repli de développement : jamais sur un déploiement, ni pour un serveur de production lancé ailleurs.
+    return estDeploye(env) || env.NODE_ENV === 'production' ? null : REPLI_DEVELOPPEMENT
   }
   return FORMAT.test(brut) ? brut : null
 }
@@ -63,7 +64,7 @@ export function cleDebitAdresse(adresse: string, secret: string): string {
  * Le message ne cite aucune valeur.
  */
 export function verifierSecretAdresseAuBuild(env: Environnement): void {
-  if (env.VERCEL_ENV !== 'production') return
+  if (!estProduction(env)) return
   const base = Boolean(env.DATABASE_URL?.trim())
   const envoi = Boolean(env.TEM_SECRET_KEY?.trim())
   if (!base || !envoi) return

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { describe, it } from 'node:test'
 
-import { HORS_TACHES_PLANIFIEES, redirectionsVercelApp } from '../../src/lib/redirections.ts'
+import { HORS_TACHES_PLANIFIEES, redirectionsHotesTechniques } from '../../src/lib/redirections.ts'
 
-// Redirection de l'adresse vercel.app vers le domaine (308, à l'ouverture) : jamais sur les tâches
-// planifiées, que Vercel Cron appelle sans suivre de redirection. La source est compilée par Next
+// Redirection des adresses vercel.app et netlify.app vers le domaine (308, à l'ouverture, D83) :
+// jamais sur les tâches planifiées, appelées sans suivre de redirection. La source est compilée par Next
 // lui-même (`buildCustomRoute`, l'expression écrite dans routes-manifest.json), et la destination
 // par `prepareDestination`, comme au moment de répondre.
 
@@ -36,30 +36,36 @@ const { prepareDestination } =
 const DOMAINE = 'https://maisontriona.com'
 
 function seule(): { source: string; destination: string; permanent: boolean } {
-  const redirections = redirectionsVercelApp({ ouvert: true, siteUrl: `${DOMAINE}/` })
-  assert.equal(redirections.length, 1)
+  const redirections = redirectionsHotesTechniques({ ouvert: true, siteUrl: `${DOMAINE}/` })
+  assert.equal(redirections.length, 2)
   const [redirection] = redirections
   assert.ok(redirection)
   return redirection
 }
 
-describe('redirection de l’adresse vercel.app', () => {
-  it('inactive avant l’ouverture, sans domaine, ou vers une adresse vercel.app', () => {
-    assert.deepEqual(redirectionsVercelApp({ ouvert: false, siteUrl: DOMAINE }), [])
-    assert.deepEqual(redirectionsVercelApp({ ouvert: true, siteUrl: undefined }), [])
-    assert.deepEqual(redirectionsVercelApp({ ouvert: true, siteUrl: '  ' }), [])
+describe('redirection des adresses vercel.app et netlify.app', () => {
+  it('inactive avant l’ouverture, sans domaine, ou vers une adresse technique', () => {
+    assert.deepEqual(redirectionsHotesTechniques({ ouvert: false, siteUrl: DOMAINE }), [])
+    assert.deepEqual(redirectionsHotesTechniques({ ouvert: true, siteUrl: undefined }), [])
+    assert.deepEqual(redirectionsHotesTechniques({ ouvert: true, siteUrl: '  ' }), [])
     assert.deepEqual(
-      redirectionsVercelApp({ ouvert: true, siteUrl: 'https://maison-triona.vercel.app' }),
+      redirectionsHotesTechniques({ ouvert: true, siteUrl: 'https://maison-triona.vercel.app' }),
+      [],
+    )
+    assert.deepEqual(
+      redirectionsHotesTechniques({ ouvert: true, siteUrl: 'https://maison-triona.netlify.app' }),
       [],
     )
   })
 
-  it('308 vers le domaine, seulement pour un hôte vercel.app', () => {
+  it('308 vers le domaine, seulement pour un hôte vercel.app ou netlify.app', () => {
     const redirection = seule()
     assert.equal(redirection.source, HORS_TACHES_PLANIFIEES)
     assert.equal(redirection.permanent, true)
-    assert.deepEqual(redirectionsVercelApp({ ouvert: true, siteUrl: DOMAINE })[0]?.has, [
-      { type: 'host', value: '.*\\.vercel\\.app' },
+    const hotes = redirectionsHotesTechniques({ ouvert: true, siteUrl: DOMAINE }).map((r) => r.has)
+    assert.deepEqual(hotes, [
+      [{ type: 'host', value: '.*\\.vercel\\.app' }],
+      [{ type: 'host', value: '.*\\.netlify\\.app' }],
     ])
     assert.equal(buildCustomRoute('redirect', redirection, ['/_next']).statusCode, 308)
   })
