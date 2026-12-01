@@ -16,7 +16,18 @@ import { guard, isUuid } from '../vault/repository.ts'
 // réserve qu'au-delà de `ACCESS_LINK_FIRST_ATTEMPT_MINUTES` (le premier essai a eu tout son temps),
 // pour le passer en échec (`no_contact`), avec une alerte.
 
-export type OutboxTemplate = 'request_notification' | 'technical_alert' | 'booking_access'
+export type OutboxTemplate =
+  'request_notification' | 'technical_alert' | 'booking_access' | BookingMessageTemplate
+
+/** Messages programmés d'un appel (story 3.12, D77) : ils ne portent que l'appel et sa séquence. */
+export type BookingMessageTemplate =
+  'booking_reminder_email' | 'booking_sms_confirmation' | 'booking_sms_reminder'
+
+export const BOOKING_MESSAGE_TEMPLATES: readonly BookingMessageTemplate[] = [
+  'booking_reminder_email',
+  'booking_sms_confirmation',
+  'booking_sms_reminder',
+]
 
 /** Délai laissé au premier essai d'un e-mail d'accès avant que la tâche planifiée ne s'en saisisse. */
 export const ACCESS_LINK_FIRST_ATTEMPT_MINUTES = 5
@@ -42,6 +53,9 @@ export interface OutboxItem {
   alertSubject: string | null
   attempts: number
   createdAt: Date
+  /** Story 3.12 : l'appel d'un message programmé, et sa séquence au moment de la programmation. */
+  bookingId: string | null
+  bookingSequence: number | null
 }
 
 export interface AcceptedItem {
@@ -64,7 +78,7 @@ const MESSAGE_ALERT_EVENTS: readonly string[] = ['send_failed', 'undelivered', '
 const CAP_ALERT_EVENTS: readonly string[] = ['notify_cap', 'link_cap']
 
 const ITEM_COLUMNS =
-  'id, template, request_id, priority, alert_event, alert_subject, attempts, created_at'
+  'id, template, request_id, priority, alert_event, alert_subject, attempts, created_at, booking_id, booking_sequence'
 
 // Réservation sans course : une passe de la tâche et le premier essai peuvent tomber ensemble, et
 // Vercel peut lancer la tâche deux fois. `SKIP LOCKED` écarte les lignes qu'une autre passe est en
@@ -104,6 +118,8 @@ interface ItemRow {
   alert_subject: string | null
   attempts: number
   created_at: Date
+  booking_id: string | null
+  booking_sequence: number | null
 }
 
 interface AcceptedRow {
@@ -123,6 +139,8 @@ function toItem(row: ItemRow): OutboxItem {
     alertSubject: row.alert_subject,
     attempts: Number(row.attempts),
     createdAt: row.created_at,
+    bookingId: row.booking_id,
+    bookingSequence: row.booking_sequence === null ? null : Number(row.booking_sequence),
   }
 }
 
@@ -172,6 +190,67 @@ export async function enqueueNotification(
       [item.id, item.requestId, item.priority],
     ),
   )
+}
+
+// Messages programmés d'un appel (story 3.12), écrits dans la transaction qui réserve ou déplace
+// l'appel (rôle `site_public` ou `coffre`) : un gabarit, l'appel et sa séquence, aucune coordonnée
+// (elles sont lues au moment d'envoyer). L'heure est calculée par la base, jamais fournie ici.
+export async function enqueueBookingMessages(
+  client: PoolClient,
+  bookingId: string,
+  sequence: number,
+  messages: readonly { id: string; template: BookingMessageTemplate }[],
+): Promise<void> {
+  assertId(bookingId, 'Identifiant de l’appel')
+  if (!Number.isInteger(sequence) || sequence < 0) throw new RangeError('Séquence invalide')
+  for (const message of messages) {
+    assertId(message.id, 'Identifiant du message')
+    if (!BOOKING_MESSAGE_TEMPLATES.includes(message.template)) {
+      throw new RangeError('Gabarit invalide')
+    }
+    // Fonction de la base (0015) : appel confirmé à cette séquence, heure calculée depuis l'appel,
+    // heure passée ignorée, un même message une seule fois.
+    await guard('enqueueBookingMessages', () =>
+      client.query('SELECT enqueue_booking_message($1, $2, $3, $4)', [
+        message.id,
+        message.template,
+        bookingId,
+        sequence,
+      ]),
+    )
+  }
+}
+
+/** L'appel d'un message programmé, lu au moment d'envoyer (rôle `envoi`, story 3.12). */
+export interface BookingForMessage {
+  status: string
+  startsAt: Date
+  sequence: number
+  contactKms: string | null
+}
+
+export async function readBookingForMessage(
+  pool: Pool,
+  bookingId: string,
+): Promise<BookingForMessage | null> {
+  assertId(bookingId, 'Identifiant de l’appel')
+  return guard('readBookingForMessage', async () => {
+    const { rows } = await pool.query<{
+      status: string
+      starts_at: Date
+      sequence: number
+      contact_kms: string | null
+    }>('SELECT status, starts_at, sequence, contact_kms FROM bookings WHERE id = $1', [bookingId])
+    const row = rows[0]
+    return row
+      ? {
+          status: row.status,
+          startsAt: row.starts_at,
+          sequence: Number(row.sequence),
+          contactKms: row.contact_kms,
+        }
+      : null
+  })
 }
 
 // E-mail d'accès d'une demande de lien (story 3.9), écrit dans la transaction qui crée le lien
@@ -315,8 +394,10 @@ export async function listAccepted(pool: Pool, limit: number): Promise<AcceptedI
   assertLimit(limit)
   return guard('listAccepted', async () => {
     const { rows } = await pool.query<AcceptedRow>(
+      // Les SMS (3.12) n'ont pas de suivi : TEM ne connaît que les e-mails (D77 n° 4).
       `SELECT id, template, provider_id, accepted_at FROM outbox
         WHERE status = 'accepted'
+          AND template NOT IN ('booking_sms_confirmation', 'booking_sms_reminder')
         ORDER BY accepted_at, id
         LIMIT $1`,
       [limit],

@@ -15,7 +15,7 @@
 | Alerte technique (3.3 A) | Sady | Objet « Alerte technique · Maison Triona » : échec définitif de l'envoi, message non délivré (rebond, spam, liste de blocage), livraison non confirmée après 72 heures, premier dépassement du jour du plafond de notifications (3.3, suites, 19/11/2026), ou premier dépassement du jour du plafond des demandes de lien (3.9, suites, D72) | Identifiant du message de la boîte d'envoi et date seulement ; pour les plafonds, la date seulement |
 | Lien d'accès (D57) | Personne qui veut convenir d'un appel | Lien personnel valable 48 h | Aucune |
 | Confirmation d'appel, déplacement, annulation (D57) | Personne | Jour, heure, lien de gestion, invitation .ics | Aucune (aucun service nommé) |
-| Rappel de la veille (D57) | Personne | Jour, heure, lien de gestion | Aucune |
+| Rappel de la veille (D57 ; **codé en 3.12**, D77 : la veille à 17 h, heure de Bruxelles) | Personne | Jour, heure ; pour déplacer ou annuler, renvoi à la page Contact (le lien de gestion n'est pas gardé en clair ; il viendra avec l'e-mail de confirmation, 3.12 C). Objet « Votre appel de demain · Maison Triona » (brouillon) | Aucune |
 | Nouvel appel (D57) | Cat | Jour, heure, lien vers l'appel dans le coffre, invitation .ics « Appel · Maison Triona » | **Aucune** (ni nom, ni numéro) |
 | SMS de confirmation et de rappel (D57, option) | Personne | 145 caractères GSM-7 au plus : « Maison Triona », jour, heure, renvoi à l'e-mail ; **aucun lien** (D71). Expéditeur « Triona », numéro court en Belgique ; fournisseur seven | Aucune ; visible sur l'écran verrouillé, donc aucun service nommé |
 

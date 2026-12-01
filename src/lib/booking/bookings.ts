@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 
 import { withTransaction } from '../db/transaction.ts'
-import { enqueueAccessLink } from '../outbox/repository.ts'
+import { enqueueAccessLink, enqueueBookingMessages } from '../outbox/repository.ts'
 import { VaultError } from '../vault/repository.ts'
 import { BOOKING_SEALED_BYTES } from '../vault/seal.ts'
 import { bookingWindow, type SlotConfig } from './config.ts'
@@ -11,6 +11,7 @@ import type { BookingStatus } from './agenda.ts'
 import { callPhase, type CallPhase } from './manage.ts'
 import { listConfirmedCalls, loadSlotConfig } from './repository.ts'
 import { DEFAULT_BOOKING_SETTINGS } from './settings.ts'
+import { planReminders, type PlannedMessage } from './reminders.ts'
 import { computeSlots, type Slot } from './slots.ts'
 import {
   ACCESS_TOKEN_TTL_HOURS,
@@ -132,12 +133,20 @@ export interface IssuedLink {
  */
 export async function issueAccessToken(
   client: PoolClient,
-  options: { emailHmac: Uint8Array | null; now: Date },
+  options: {
+    emailHmac: Uint8Array | null
+    now: Date
+    /** Story 3.12 : identifiant du lien, tiré par l'appelant (le chiffrement de `emailKms` y est lié). */
+    tokenId?: string
+    /** Adresse chiffrée par la clé serveur (`sealLinkEmail`), ou nulle : aucun rappel. */
+    emailKms?: string | null
+  },
 ): Promise<IssuedLink> {
   const { emailHmac, now } = options
   const expiresAt = accessTokenExpiry(now)
   const { token, hash } = generateToken()
-  const id = randomUUID()
+  const id = options.tokenId ?? randomUUID()
+  const emailKms = options.emailKms ?? null
   if (emailHmac) {
     if (emailHmac.length !== 32) throw new RangeError('Empreinte d’adresse invalide')
     await client.query(
@@ -151,10 +160,11 @@ export async function issueAccessToken(
     // Sans RETURNING : depuis la story 3.11, le site public ne lit aucune colonne des jetons.
     // L'échéance rendue est celle de l'heure de l'application (à quelques millisecondes près de
     // celle de la base, qui fait foi).
+    // `email_kms` (3.12) : l'adresse chiffrée, écrite ici et jamais relue par le site public.
     await client.query(
-      `INSERT INTO booking_tokens (id, token_hash, email_hmac, expires_at)
-       VALUES ($1, $2, $3, now() + make_interval(hours => $4))`,
-      [id, hash, emailHmac, ACCESS_TOKEN_TTL_HOURS],
+      `INSERT INTO booking_tokens (id, token_hash, email_hmac, expires_at, email_kms)
+       VALUES ($1, $2, $3, now() + make_interval(hours => $4), $5)`,
+      [id, hash, emailHmac, ACCESS_TOKEN_TTL_HOURS, emailKms],
     )
     return { token, expiresAt }
   }
@@ -194,7 +204,13 @@ export async function createBookingLink(pool: Pool, actor: string, now: Date): P
  */
 export async function requestAccessLink(
   pool: Pool,
-  input: { emailHmac: Uint8Array; outboxId: string; now: Date },
+  input: {
+    emailHmac: Uint8Array
+    outboxId: string
+    now: Date
+    tokenId?: string
+    emailKms?: string | null
+  },
 ): Promise<IssuedLink> {
   assertValidDate(input.now, 'Date de la demande')
   if (!(input.emailHmac instanceof Uint8Array) || input.emailHmac.length !== 32) {
@@ -205,11 +221,31 @@ export async function requestAccessLink(
       const issued = await issueAccessToken(client, {
         emailHmac: input.emailHmac,
         now: input.now,
+        tokenId: input.tokenId,
+        emailKms: input.emailKms,
       })
       await enqueueAccessLink(client, input.outboxId)
       return issued
     }),
   )
+}
+
+/**
+ * Adresse gardée d'un lien d'accès vivant, chiffrée (story 3.12) : par la fonction `link_email_kms`,
+ * sous le rôle `envoi` seulement. Nulle si le lien n'en a pas.
+ */
+export async function readLinkEmailKms(
+  db: Db,
+  tokenHash: Uint8Array,
+): Promise<{ id: string; emailKms: string } | null> {
+  return guard('readLinkEmailKms', async () => {
+    const { rows } = await db.query<{ id: string; email_kms: string }>(
+      'SELECT id, email_kms FROM link_email_kms($1)',
+      [tokenHash],
+    )
+    const row = rows[0]
+    return row ? { id: row.id, emailKms: row.email_kms } : null
+  })
 }
 
 export interface OpenSlots {
@@ -295,6 +331,18 @@ export interface NewBooking {
   sealed: Uint8Array
   privacyVersion: string
   now: Date
+  /**
+   * Story 3.12 : identifiant de l'appel, tiré par l'application (le chiffrement de `contactKms` y
+   * est lié). Tiré ici s'il manque.
+   */
+  bookingId?: string
+  /** Coordonnées chiffrées par la clé serveur (`sealBookingContact`), ou nul : aucun rappel. */
+  contactKms?: string | null
+  /**
+   * Rappels à programmer (`planReminders`), écrits dans la transaction si `contactKms` existe ;
+   * l'identifiant fourni sert au premier essai d'envoi (SMS de confirmation).
+   */
+  reminders?: readonly (PlannedMessage & { id?: string })[]
 }
 
 export type BookingResult =
@@ -327,6 +375,9 @@ function codeOf(error: unknown): string | undefined {
  */
 export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingResult> {
   const { token, manageToken, start, sealed, privacyVersion, now } = input
+  const bookingId = input.bookingId ?? randomUUID()
+  const contactKms = input.contactKms ?? null
+  const reminders = contactKms === null ? [] : (input.reminders ?? [])
   assertValidDate(start, 'Début')
   assertValidDate(now, 'Date')
   if (sealed.length !== BOOKING_SEALED_BYTES) throw new RangeError('Réservation scellée invalide')
@@ -364,13 +415,15 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
         const occupiedUntil = new Date(
           slot.end.getTime() + config.settings.bufferMinutes * MINUTE_MS,
         )
-        // Fonction de la base (0014) : lien d'accès revérifié et verrouillé, appel inséré dans les
-        // bornes de la base (échéance de conservation comprise), lien consommé, lien de gestion
-        // créé, dans cette transaction. Le site public n'a aucun autre droit d'écriture.
+        // Fonction de la base (0014, remplacée par 0015) : lien d'accès revérifié et verrouillé,
+        // appel inséré dans les bornes de la base (échéance de conservation comprise) avec son
+        // identifiant et ses coordonnées chiffrées (3.12), lien consommé, lien de gestion créé, dans
+        // cette transaction. Le site public n'a aucun autre droit d'écriture.
         const { rows } = await client.query<{ id: string | null }>(
-          `SELECT book_slot_as_guest($1, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5, $6,
-             $7) AS id`,
+          `SELECT book_slot_as_guest($1::uuid, $2, $3::timestamptz, $4::timestamptz,
+             $5::timestamptz, $6, $7, $8, $9) AS id`,
           [
+            bookingId,
             hashToken(token),
             slot.start,
             slot.end,
@@ -378,10 +431,21 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
             privacyVersion,
             sealed,
             hashToken(manageToken),
+            contactKms,
           ],
         )
         const id = rows[0]?.id
         if (!id) return { status: 'invalid-link' }
+        // Rappels de l'appel (3.12) : séquence 0, celle d'un appel qui vient de naître.
+        await enqueueBookingMessages(
+          client,
+          id,
+          0,
+          reminders.map((message) => ({
+            template: message.template,
+            id: message.id ?? randomUUID(),
+          })),
+        )
         return { status: 'booked', bookingId: id }
       }),
     )
@@ -703,6 +767,52 @@ export async function cancelBookingLocked(
  * encore ouverts pour cet appel ; un refus d'un déclencheur (l'heure de la base dit que l'appel a
  * commencé, ou un créneau hors des bornes) rend `not-movable`.
  */
+/**
+ * Story 3.12 : après un déplacement (par la personne ou par Cat), programme les rappels du nouveau
+ * créneau à la séquence de l'appel, dans la transaction du déplacement. Le SMS de confirmation ne se
+ * renvoie pas ; le SMS de rappel est programmé sans savoir si la personne l'a choisi (il est
+ * abandonné à l'envoi si aucun numéro n'est gardé). Rien pour un appel sans coordonnées.
+ */
+async function scheduleRemindersAfterMove(
+  client: PoolClient,
+  bookingId: string,
+  now: Date,
+): Promise<void> {
+  const { rows } = await client.query<{ starts_at: Date; sequence: number }>(
+    'SELECT starts_at, sequence FROM bookings WHERE id = $1',
+    [bookingId],
+  )
+  const appel = rows[0]
+  if (!appel) return
+  const rappels = planReminders({ startsAt: appel.starts_at, now, sms: true }).filter(
+    (message) => message.template !== 'booking_sms_confirmation',
+  )
+  await enqueueBookingMessages(
+    client,
+    bookingId,
+    Number(appel.sequence),
+    rappels.map((message) => ({ template: message.template, id: randomUUID() })),
+  )
+}
+
+/** Story 3.12 : efface les coordonnées échues (`erase_expired_contacts`, rôle `coffre`). */
+export async function eraseExpiredContacts(
+  db: Db,
+  now: Date,
+): Promise<{ contacts: number; linkEmails: number }> {
+  assertValidDate(now, 'Date d’effacement')
+  return guard('eraseExpiredContacts', async () => {
+    const { rows } = await db.query<{ contacts: number; link_emails: number }>(
+      'SELECT contacts, link_emails FROM erase_expired_contacts($1)',
+      [now],
+    )
+    return {
+      contacts: Number(rows[0]?.contacts ?? 0),
+      linkEmails: Number(rows[0]?.link_emails ?? 0),
+    }
+  })
+}
+
 export async function moveBooking(
   pool: Pool,
   operation: string,
@@ -716,8 +826,9 @@ export async function moveBooking(
         const result = await moveBookingLocked(client, access, input.start, input.now)
         if (result.status === 'moved') {
           if (onMoved) await onMoved(client, result.call)
-          // 3.12 : effacer contact_kms et abandonner les rappels en attente de cet appel (puis
-          // programmer ceux du nouveau créneau), ici, dans cette transaction.
+          // 3.12 : les rappels du nouveau créneau, à la nouvelle séquence ; ceux de l'ancien sont
+          // abandonnés à l'envoi (séquence dépassée). Les coordonnées restent (même appel).
+          await scheduleRemindersAfterMove(client, result.call.id, input.now)
           // 3.3 / 3.12 : message de déplacement à la personne et invitation mise à jour à Cat
           // (boîte d'envoi), ici aussi.
         }

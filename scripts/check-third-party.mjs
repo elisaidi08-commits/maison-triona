@@ -27,6 +27,7 @@ const ALLOWED_PREFIXES = [
 // Appels de serveur à serveur (jamais depuis le navigateur) : autorisés dans ce fichier seulement.
 const SERVER_ONLY = {
   'src/lib/email/tem.ts': ['https://api.scaleway.com/'],
+  'src/lib/kms/scaleway.ts': ['https://api.scaleway.com/'],
   'src/lib/sms/seven.ts': ['https://gateway.seven.io/'],
   'src/lib/mesure/plausible.ts': ['https://plausible.io/'],
 }

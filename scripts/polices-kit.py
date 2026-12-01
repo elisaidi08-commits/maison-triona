@@ -1,13 +1,15 @@
-"""Polices du site. Prototype D76 : Plus Jakarta Sans pour les titres (graisses 400 à 500, comme la
-maquette Figma) et Inter pour le texte (400 à 600, taille optique fixée à 14, la version « texte »). Kit précédent (D43, D50), gardé pour revenir en arrière :
-Cormorant Garamond (300 à 400) et EB Garamond (400 à 500). Polices variables réduites à leur plage de graisses, sous-ensemble latin du
+"""Polices du site, celles de la maquette Figma (D79) : Plus Jakarta Sans pour les titres et Manrope
+pour le texte (graisses 400 à 500 toutes les deux). Kits précédents, gardés dans src/fonts/ pour
+revenir en arrière : Inter pour le texte (400 à 600, taille optique fixée à 14 ; D76), Cormorant
+Garamond (300 à 400) et EB Garamond (400 à 500) (D43, D50). Polices variables réduites à leur plage de graisses, sous-ensemble latin du
 français, en woff2 : deux fichiers préchargés pour un budget de 80 ko (docs/architecture.md).
 
 Prérequis (outil de développement, hors du site) :
   python3 -m venv .venv-kit && .venv-kit/bin/pip install fonttools brotli
-  Polices (licence OFL) dans <polices>/ : PlusJakartaSans.ttf (fichier [wght]) et Inter.ttf (fichier
-  [opsz,wght]) de https://github.com/google/fonts/tree/main/ofl/plusjakartasans et .../ofl/inter (kit précédent :
-  CormorantGaramond.ttf et EBGaramond.ttf, .../ofl/cormorantgaramond et .../ofl/ebgaramond).
+  Polices (licence OFL) dans <polices>/ : PlusJakartaSans.ttf et Manrope.ttf (fichiers [wght]) de
+  https://github.com/google/fonts/tree/main/ofl/plusjakartasans et .../ofl/manrope (kits précédents :
+  Inter.ttf, fichier [opsz,wght], .../ofl/inter ; CormorantGaramond.ttf et EBGaramond.ttf,
+  .../ofl/cormorantgaramond et .../ofl/ebgaramond).
 Usage :
   .venv-kit/bin/python -I scripts/polices-kit.py <polices> src/fonts
 """
@@ -33,8 +35,7 @@ UNICODES = [
 
 JOBS = [
     ('PlusJakartaSans.ttf', {'wght': (400, 500)}, 'plus-jakarta-sans.woff2'),
-    # Inter : taille optique fixée à 14 (dessin « texte ») : 24 ko au lieu de 36 avec l'axe entier.
-    ('Inter.ttf', {'wght': (400, 600), 'opsz': 14}, 'inter.woff2'),
+    ('Manrope.ttf', {'wght': (400, 500)}, 'manrope.woff2'),
 ]
 
 for source, axes, target in JOBS:
