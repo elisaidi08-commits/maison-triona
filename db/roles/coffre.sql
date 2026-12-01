@@ -70,7 +70,15 @@ grant update (active) on availability_exceptions to coffre;
 -- l'e-mail de la story 3.9) : insertion d'un jeton, empreinte seule, sans cible. Ni lecture, ni
 -- modification, ni effacement des jetons ; ni écriture des réservations (story 3.11 ; l'agenda de la
 -- 3.13 n'écrit que deux colonnes, plus bas).
-grant select on bookings to coffre;
+-- Toutes les colonnes sauf `contact_kms` (3.12) : le coffre ne lit jamais les coordonnées chiffrées
+-- par la clé serveur ; la conservation les efface par `erase_expired_contacts`.
+grant select (
+  id, access_token_id, starts_at, ends_at, slot, status, created_at, privacy_version,
+  retention_until, sealed, request_id, sequence
+) on bookings to coffre;
+grant execute on function erase_expired_contacts(timestamptz) to coffre;
+-- Déplacement par Cat (3.12) : les nouveaux rappels de l'appel, par la fonction seulement.
+grant execute on function enqueue_booking_message(uuid, text, uuid, integer) to coffre;
 grant insert (id, token_hash, purpose, created_at, expires_at) on booking_tokens to coffre;
 
 -- Conservation planifiée (/api/cron/retention, db/migrations/0010_jetons_usage.sql) : effacement des

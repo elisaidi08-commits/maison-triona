@@ -119,3 +119,26 @@ describe('createOutboxDeps', () => {
     assert.deepEqual(lignes, [['[envoi] sent 0b0c6a8e-1d2f-4a3b-8c4d-5e6f7a8b9c0d']])
   })
 })
+
+describe('createOutboxDeps : clé serveur et SMS (3.12)', () => {
+  after(async () => {
+    await oublierPoolEnvoi()
+  })
+  it('sans variables : ni clé serveur ni SMS ; avec : les deux ; incomplètes : coupés', async () => {
+    process.env.ENVOI_DATABASE_URL = 'postgres://localhost:5432/inexistante_test'
+    const rien = createOutboxDeps(CONFIG, {})
+    assert.equal(rien.serverKey, null)
+    assert.equal(rien.sms, null)
+    const tout = createOutboxDeps(CONFIG, {
+      KMS_KEY_ID: '11111111-2222-4333-8444-555555555555',
+      KMS_SECRET_KEY: 'secret-factice',
+      SEVEN_API_KEY: 'cle-factice',
+      SMS_SENDER: 'Triona',
+    })
+    assert.ok(tout.serverKey)
+    assert.equal(tout.sms?.sender, 'Triona')
+    const incomplet = createOutboxDeps(CONFIG, { KMS_KEY_ID: 'pas-un-uuid', SMS_SENDER: 'Triona' })
+    assert.equal(incomplet.serverKey, null)
+    assert.equal(incomplet.sms, null)
+  })
+})

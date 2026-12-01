@@ -4,7 +4,12 @@ import { bookingPath } from '../../i18n/pathnames.ts'
 import { renderAccessLink, type LangueLien } from '../email/access-link.ts'
 import type { EmailConfig } from '../email/config.ts'
 import type { EmailTransport, SendResult, StatusResult } from '../email/tem.ts'
+import { openBookingContact, type BookingContact } from '../booking/contact.ts'
+import { renderBookingReminder } from '../email/booking-reminder.ts'
 import { renderAlert, renderNotification } from '../email/templates.ts'
+import type { ServerKey } from '../kms/scaleway.ts'
+import type { SmsTransport } from '../sms/seven.ts'
+import { renderBookingSms } from '../sms/templates.ts'
 import type { RenderedEmail } from '../email/templates.ts'
 import {
   claimDue,
@@ -15,9 +20,16 @@ import {
   markFailed,
   markRetry,
   purgeOutbox,
+  readBookingForMessage,
   recordDelivery,
+  BOOKING_MESSAGE_TEMPLATES,
 } from './repository.ts'
-import type { AcceptedItem, OutboxItem, OutboxTemplate } from './repository.ts'
+import type {
+  AcceptedItem,
+  BookingMessageTemplate,
+  OutboxItem,
+  OutboxTemplate,
+} from './repository.ts'
 import { MAX_ATTEMPTS, nextAttemptAt, purgeBefore, trackingExpired } from './schedule.ts'
 
 // Envoi des messages de la boîte d'envoi (story 3.3) : premier essai juste après la demande
@@ -45,6 +57,7 @@ export type OutboxLogStatus =
   | 'failed:no-contact'
   | 'delivered'
   | 'undelivered'
+  | 'abandoned'
 
 export interface OutboxDeps {
   pool: Pool
@@ -54,6 +67,10 @@ export interface OutboxDeps {
   /** `crypto.randomUUID` en production : identifiant des alertes. */
   newId: () => string
   log: (status: OutboxLogStatus, id: string) => void
+  /** Story 3.12 : clé serveur (Scaleway Key Manager) ; absente, les messages d'appel échouent. */
+  serverKey?: ServerKey | null
+  /** Story 3.12 : transport SMS (seven) et expéditeur ; absent, les SMS sont abandonnés. */
+  sms?: { transport: SmsTransport; sender: string } | null
 }
 
 export interface OutboxRunSummary {
@@ -163,6 +180,134 @@ async function safeStatus(transport: EmailTransport, providerId: string): Promis
   }
 }
 
+function isBookingMessage(template: OutboxTemplate): template is BookingMessageTemplate {
+  return (BOOKING_MESSAGE_TEMPLATES as readonly string[]).includes(template)
+}
+
+// Validité d'un SMS de rappel : passé l'heure de l'appel, il n'a plus de sens.
+const SMS_REMINDER_VALID_MINUTES = 120
+
+// Erreur du Key Manager (`kms_network`, `kms_http_5xx`) : passagère, le message est repris.
+function kmsRetryable(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : ''
+  return message === 'kms_network' || /^kms_http_(429|5\d\d)$/.test(message)
+}
+
+/**
+ * Message d'un appel (story 3.12, D77) : abandonné sans alerte s'il n'a plus d'objet (appel annulé ou
+ * qualifié, déplacé depuis sa programmation, coordonnées effacées, SMS non choisi, STOP, SMS non
+ * configuré) ; repris si le Key Manager ou le fournisseur est passagèrement en panne ; en échec avec
+ * alerte à Sady sinon. Aucune coordonnée n'est journalisée ni renvoyée.
+ */
+async function sendBookingItem(
+  deps: OutboxDeps,
+  item: OutboxItem,
+  template: BookingMessageTemplate,
+): Promise<'accepted' | 'retry' | 'failed'> {
+  const { pool } = deps
+  const abandonner = async (code: string) => {
+    await markFailed(pool, item.id, code, null)
+    logSafely(deps, 'abandoned', item.id)
+    return 'failed' as const
+  }
+  const echouer = async (code: string) => {
+    await markFailed(pool, item.id, code, alertIdFor(deps, template))
+    logSafely(deps, 'failed:provider', item.id)
+    return 'failed' as const
+  }
+  const reprendre = async (code: string) => {
+    const next = nextAttemptAt(item.attempts, deps.now())
+    if (next === null) return echouer(code)
+    await markRetry(pool, item.id, code, next)
+    logSafely(deps, 'retry', item.id)
+    return 'retry' as const
+  }
+
+  if (item.attempts > MAX_ATTEMPTS) {
+    await markFailed(pool, item.id, 'exhausted', alertIdFor(deps, template))
+    logSafely(deps, 'failed:exhausted', item.id)
+    return 'failed'
+  }
+  if (item.bookingId === null || item.bookingSequence === null) return echouer('render')
+  const appel = await readBookingForMessage(pool, item.bookingId)
+  if (appel === null || appel.status !== 'confirmed') return abandonner('cancelled')
+  if (appel.sequence !== item.bookingSequence) return abandonner('stale')
+  // Après le début de l'appel, un rappel n'a plus de sens (reprises comprises).
+  if (deps.now().getTime() >= appel.startsAt.getTime()) return abandonner('past')
+  if (appel.contactKms === null) return abandonner('no_contact')
+  const cle = deps.serverKey ?? null
+  if (cle === null) return echouer('kms_disabled')
+
+  let contact: BookingContact
+  try {
+    contact = await openBookingContact(cle, item.bookingId, appel.contactKms)
+  } catch (error) {
+    return kmsRetryable(error) ? reprendre('kms_unavailable') : echouer('kms_failed')
+  }
+
+  if (template === 'booking_reminder_email') {
+    let mail: RenderedEmail
+    try {
+      mail = renderBookingReminder({ locale: contact.locale, startsAt: appel.startsAt })
+    } catch {
+      return echouer('render')
+    }
+    const result = await safeSend(deps.transport, {
+      from: deps.config.from,
+      to: contact.email,
+      subject: mail.subject,
+      text: mail.text,
+    })
+    if (result.ok) {
+      await markAccepted(pool, item.id, result.providerId, deps.now())
+      logSafely(deps, 'sent', item.id)
+      return 'accepted'
+    }
+    return result.retryable ? reprendre(result.code) : echouer(result.code)
+  }
+
+  // SMS : seulement si la personne l'a choisi (numéro gardé) et si l'envoi est configuré.
+  if (contact.phone === null) return abandonner('no_phone')
+  const sms = deps.sms ?? null
+  if (sms === null) return abandonner('sms_disabled')
+  let text: string
+  try {
+    text = renderBookingSms({
+      kind: template === 'booking_sms_reminder' ? 'reminder' : 'confirmation',
+      locale: contact.locale,
+      startsAt: appel.startsAt,
+    })
+  } catch {
+    return echouer('render')
+  }
+  let result: Awaited<ReturnType<SmsTransport['send']>>
+  try {
+    result = await sms.transport.send({
+      to: contact.phone,
+      text,
+      from: sms.sender,
+      foreignId: item.id,
+      validForMinutes: template === 'booking_sms_reminder' ? SMS_REMINDER_VALID_MINUTES : undefined,
+    })
+  } catch {
+    result = { ok: false, retryable: true, code: 'exception' }
+  }
+  if (result.ok) {
+    await markAccepted(pool, item.id, result.providerId, deps.now())
+    logSafely(deps, 'sent', item.id)
+    return 'accepted'
+  }
+  // Doublon bloqué par seven : le SMS est déjà parti (plan, D71).
+  if (result.code === 'duplicate') {
+    await markAccepted(pool, item.id, 'seven:duplicate', deps.now())
+    logSafely(deps, 'sent', item.id)
+    return 'accepted'
+  }
+  // STOP envoyé par la personne (D77 n° 6) : rien d'autre à faire.
+  if (result.code === 'unsubscribed') return abandonner('unsubscribed')
+  return result.retryable ? reprendre(result.code) : echouer(result.code)
+}
+
 /**
  * Envoie un message déjà réservé (`claimDue` ou `claimOne`) et note l'issue. Les erreurs de la
  * base au marquage remontent à l'appelant.
@@ -180,6 +325,9 @@ export async function sendItem(
     logSafely(deps, isAlert ? 'failed:alert' : 'failed:exhausted', item.id)
     return 'failed'
   }
+
+  // Messages d'un appel (story 3.12) : coordonnées lues et déchiffrées au moment d'envoyer.
+  if (isBookingMessage(item.template)) return sendBookingItem(deps, item, item.template)
 
   // E-mail d'accès : ni adresse ni jeton en base, rien à reprendre (story 3.9).
   if (item.template === 'booking_access') {

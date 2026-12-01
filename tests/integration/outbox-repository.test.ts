@@ -416,6 +416,8 @@ describe('boîte d’envoi : réservation', () => {
         alertSubject: null,
         attempts: 1,
         createdAt: T0,
+        bookingId: null,
+        bookingSequence: null,
       },
     ])
     assert.deepEqual((await row(id))?.lease_until, at(2))
@@ -535,6 +537,8 @@ describe('boîte d’envoi : réservation', () => {
       alertSubject: subject,
       attempts: 1,
       createdAt: T0,
+      bookingId: null,
+      bookingSequence: null,
     })
   })
 })
