@@ -607,7 +607,8 @@ describe('déplacer et annuler un appel (3.11)', () => {
       occupe = 45,
       gestion = generateToken().hash,
     ) =>
-      site.query('SELECT book_slot_as_guest($1, $2, $3, $4, $5, $6, $7) AS id', [
+      site.query('SELECT book_slot_as_guest($1::uuid, $2, $3, $4, $5, $6, $7, $8, NULL) AS id', [
+        randomUUID(),
         hash,
         debut,
         apres(debut, duree),
@@ -645,14 +646,18 @@ describe('déplacer et annuler un appel (3.11)', () => {
       [
         'plage jusqu’en 2100',
         () =>
-          site.query("SELECT book_slot_as_guest($1, $2, $3, '2100-01-01', $4, $5, $6)", [
-            hash,
-            MARDI_1600,
-            apres(MARDI_1600, 30),
-            PRIVACY,
-            Buffer.alloc(2096, 5),
-            generateToken().hash,
-          ]),
+          site.query(
+            "SELECT book_slot_as_guest($1::uuid, $2, $3, $4, '2100-01-01', $5, $6, $7, NULL)",
+            [
+              randomUUID(),
+              hash,
+              MARDI_1600,
+              apres(MARDI_1600, 30),
+              PRIVACY,
+              Buffer.alloc(2096, 5),
+              generateToken().hash,
+            ],
+          ),
       ],
       ['délai minimal', () => reserverDirect(hash, demain)],
       ['horizon', () => reserverDirect(hash, loin)],
@@ -683,7 +688,20 @@ describe('déplacer et annuler un appel (3.11)', () => {
     assert.equal(liens[0].purpose, 'access')
     // `used_at` : l'heure de la base, l'appelant ne la choisit pas (0014).
     assert.ok(Math.abs(liens[0].used_at.getTime() - Date.now()) < 60_000)
-    // L'ancienne signature, qui recevait `used_at` de l'appelant, n'existe plus.
+    // Les anciennes signatures n'existent plus : celle qui recevait `used_at` de l'appelant, et
+    // celle de 0014, sans identifiant d'appel ni coordonnées (remplacée par 0015, story 3.12).
+    await assert.rejects(
+      site.query('SELECT book_slot_as_guest($1, $2, $3, $4, $5, $6, $7)', [
+        hash,
+        MERCREDI_1030,
+        apres(MERCREDI_1030, 30),
+        apres(MERCREDI_1030, 45),
+        PRIVACY,
+        Buffer.alloc(2096, 5),
+        generateToken().hash,
+      ]),
+      { code: '42883' },
+    )
     await assert.rejects(
       site.query(
         "SELECT book_slot_as_guest($1, $2, $3, $4, $5, $6, $7, '2100-01-01'::timestamptz)",
@@ -720,7 +738,8 @@ describe('déplacer et annuler un appel (3.11)', () => {
     // 5e appel du mardi par la fonction (l'application n'est pas consultée) : refusé.
     const vivant = await createBookingLink(coffre, CAT, MAINTENANT)
     await assert.rejects(
-      site.query('SELECT book_slot_as_guest($1, $2, $3, $4, $5, $6, $7)', [
+      site.query('SELECT book_slot_as_guest($1::uuid, $2, $3, $4, $5, $6, $7, $8, NULL)', [
+        randomUUID(),
         hashToken(vivant.token),
         MARDI_1645,
         apres(MARDI_1645, 30),
@@ -761,8 +780,9 @@ describe('déplacer et annuler un appel (3.11)', () => {
       rows[0].id,
     ])
     const { rows: libre } = await site.query(
-      'SELECT book_slot_as_guest($1, $2, $3, $4, $5, $6, $7) AS id',
+      'SELECT book_slot_as_guest($1::uuid, $2, $3, $4, $5, $6, $7, $8, NULL) AS id',
       [
+        randomUUID(),
         hashToken(vivant.token),
         MARDI_1030,
         apres(MARDI_1030, 30),

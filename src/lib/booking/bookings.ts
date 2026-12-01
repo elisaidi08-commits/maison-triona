@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 
 import { withTransaction } from '../db/transaction.ts'
-import { enqueueAccessLink } from '../outbox/repository.ts'
+import { enqueueAccessLink, enqueueBookingMessages } from '../outbox/repository.ts'
 import { VaultError } from '../vault/repository.ts'
 import { BOOKING_SEALED_BYTES } from '../vault/seal.ts'
 import { bookingWindow, type SlotConfig } from './config.ts'
@@ -11,6 +11,7 @@ import type { BookingStatus } from './agenda.ts'
 import { callPhase, type CallPhase } from './manage.ts'
 import { listConfirmedCalls, loadSlotConfig } from './repository.ts'
 import { DEFAULT_BOOKING_SETTINGS } from './settings.ts'
+import type { PlannedMessage } from './reminders.ts'
 import { computeSlots, type Slot } from './slots.ts'
 import {
   ACCESS_TOKEN_TTL_HOURS,
@@ -295,6 +296,15 @@ export interface NewBooking {
   sealed: Uint8Array
   privacyVersion: string
   now: Date
+  /**
+   * Story 3.12 : identifiant de l'appel, tiré par l'application (le chiffrement de `contactKms` y
+   * est lié). Tiré ici s'il manque.
+   */
+  bookingId?: string
+  /** Coordonnées chiffrées par la clé serveur (`sealBookingContact`), ou nul : aucun rappel. */
+  contactKms?: string | null
+  /** Rappels à programmer (`planReminders`), écrits dans la transaction si `contactKms` existe. */
+  reminders?: readonly PlannedMessage[]
 }
 
 export type BookingResult =
@@ -327,6 +337,9 @@ function codeOf(error: unknown): string | undefined {
  */
 export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingResult> {
   const { token, manageToken, start, sealed, privacyVersion, now } = input
+  const bookingId = input.bookingId ?? randomUUID()
+  const contactKms = input.contactKms ?? null
+  const reminders = contactKms === null ? [] : (input.reminders ?? [])
   assertValidDate(start, 'Début')
   assertValidDate(now, 'Date')
   if (sealed.length !== BOOKING_SEALED_BYTES) throw new RangeError('Réservation scellée invalide')
@@ -364,13 +377,15 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
         const occupiedUntil = new Date(
           slot.end.getTime() + config.settings.bufferMinutes * MINUTE_MS,
         )
-        // Fonction de la base (0014) : lien d'accès revérifié et verrouillé, appel inséré dans les
-        // bornes de la base (échéance de conservation comprise), lien consommé, lien de gestion
-        // créé, dans cette transaction. Le site public n'a aucun autre droit d'écriture.
+        // Fonction de la base (0014, remplacée par 0015) : lien d'accès revérifié et verrouillé,
+        // appel inséré dans les bornes de la base (échéance de conservation comprise) avec son
+        // identifiant et ses coordonnées chiffrées (3.12), lien consommé, lien de gestion créé, dans
+        // cette transaction. Le site public n'a aucun autre droit d'écriture.
         const { rows } = await client.query<{ id: string | null }>(
-          `SELECT book_slot_as_guest($1, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5, $6,
-             $7) AS id`,
+          `SELECT book_slot_as_guest($1::uuid, $2, $3::timestamptz, $4::timestamptz,
+             $5::timestamptz, $6, $7, $8, $9) AS id`,
           [
+            bookingId,
             hashToken(token),
             slot.start,
             slot.end,
@@ -378,10 +393,18 @@ export async function bookSlot(pool: Pool, input: NewBooking): Promise<BookingRe
             privacyVersion,
             sealed,
             hashToken(manageToken),
+            contactKms,
           ],
         )
         const id = rows[0]?.id
         if (!id) return { status: 'invalid-link' }
+        // Rappels de l'appel (3.12) : séquence 0, celle d'un appel qui vient de naître.
+        await enqueueBookingMessages(
+          client,
+          id,
+          0,
+          reminders.map((message) => ({ id: randomUUID(), ...message })),
+        )
         return { status: 'booked', bookingId: id }
       }),
     )

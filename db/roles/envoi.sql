@@ -25,3 +25,8 @@ revoke all on schema public from envoi;
 
 grant usage on schema public to envoi;
 grant select, insert, update, delete on outbox to envoi;
+-- Rappels et SMS (3.12) : l'appel d'un message (état, heure, séquence) et ses coordonnées
+-- chiffrées, lues au moment d'envoyer ; l'adresse d'un lien vivant, pour la recopier à la
+-- réservation.
+grant select (id, status, starts_at, ends_at, sequence, contact_kms) on bookings to envoi;
+grant execute on function link_email_kms(bytea) to envoi;

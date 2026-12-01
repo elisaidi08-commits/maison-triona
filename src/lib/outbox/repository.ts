@@ -16,7 +16,18 @@ import { guard, isUuid } from '../vault/repository.ts'
 // réserve qu'au-delà de `ACCESS_LINK_FIRST_ATTEMPT_MINUTES` (le premier essai a eu tout son temps),
 // pour le passer en échec (`no_contact`), avec une alerte.
 
-export type OutboxTemplate = 'request_notification' | 'technical_alert' | 'booking_access'
+export type OutboxTemplate =
+  'request_notification' | 'technical_alert' | 'booking_access' | BookingMessageTemplate
+
+/** Messages programmés d'un appel (story 3.12, D77) : ils ne portent que l'appel et sa séquence. */
+export type BookingMessageTemplate =
+  'booking_reminder_email' | 'booking_sms_confirmation' | 'booking_sms_reminder'
+
+export const BOOKING_MESSAGE_TEMPLATES: readonly BookingMessageTemplate[] = [
+  'booking_reminder_email',
+  'booking_sms_confirmation',
+  'booking_sms_reminder',
+]
 
 /** Délai laissé au premier essai d'un e-mail d'accès avant que la tâche planifiée ne s'en saisisse. */
 export const ACCESS_LINK_FIRST_ATTEMPT_MINUTES = 5
@@ -172,6 +183,37 @@ export async function enqueueNotification(
       [item.id, item.requestId, item.priority],
     ),
   )
+}
+
+// Messages programmés d'un appel (story 3.12), écrits dans la transaction qui réserve ou déplace
+// l'appel (rôle `site_public` ou `coffre`) : un gabarit, l'appel, sa séquence et l'heure d'envoi,
+// aucune coordonnée (elles sont lues au moment d'envoyer). Sans RETURNING.
+export async function enqueueBookingMessages(
+  client: PoolClient,
+  bookingId: string,
+  sequence: number,
+  messages: readonly { id: string; template: BookingMessageTemplate; sendAt: Date }[],
+): Promise<void> {
+  assertId(bookingId, 'Identifiant de l’appel')
+  if (!Number.isInteger(sequence) || sequence < 0) throw new RangeError('Séquence invalide')
+  for (const message of messages) {
+    assertId(message.id, 'Identifiant du message')
+    assertDate(message.sendAt, 'Heure d’envoi')
+    if (!BOOKING_MESSAGE_TEMPLATES.includes(message.template)) {
+      throw new RangeError('Gabarit invalide')
+    }
+    // Fonction de la base (0015) : gabarit d'appel, appel confirmé à cette séquence, heure pas
+    // après son début ; ni le site public ni le coffre n'écrivent l'heure d'un message en direct.
+    await guard('enqueueBookingMessages', () =>
+      client.query('SELECT enqueue_booking_message($1, $2, $3, $4, $5)', [
+        message.id,
+        message.template,
+        bookingId,
+        sequence,
+        message.sendAt,
+      ]),
+    )
+  }
 }
 
 // E-mail d'accès d'une demande de lien (story 3.9), écrit dans la transaction qui crée le lien

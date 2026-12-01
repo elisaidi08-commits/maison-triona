@@ -36,6 +36,9 @@ revoke all on schema public from site_public;
 grant usage on schema public to site_public;
 grant insert on vault_requests to site_public;
 grant insert (id, template, request_id, priority) on outbox to site_public;
+-- Rappels d'un appel (3.12) : par la fonction seulement, jamais l'heure d'un message en direct.
+grant execute on function enqueue_booking_message(uuid, text, uuid, integer, timestamptz)
+  to site_public;
 
 -- Réservation d'appel (story 3.10, db/migrations/0008_reservations.sql ; docs/reservation-appel.md
 -- §4.2). La page publique calcule les créneaux : disponibilités de Cat en lecture (rien de personnel),
@@ -59,7 +62,8 @@ grant select (id, access_token_id, starts_at, ends_at, slot, status, sequence)
 -- droit d'insertion déjà donné plus haut (gabarit `booking_access`, sans demande : contrainte de
 -- 0011).
 -- Insertion sans RETURNING (le site public ne lit aucune colonne des jetons, story 3.11).
-grant insert (id, token_hash, email_hmac, expires_at) on booking_tokens to site_public;
+-- `email_kms` (3.12) : l'adresse du lien, chiffrée par la clé serveur ; écrite, jamais relue.
+grant insert (id, token_hash, email_hmac, expires_at, email_kms) on booking_tokens to site_public;
 grant execute on function revoke_live_access_links(bytea) to site_public;
 
 -- Lien de gestion (story 3.11, db/migrations/0014_deplacer_annuler.sql ; docs/reservation-appel.md
@@ -83,7 +87,7 @@ revoke insert on bookings from site_public;
 revoke select, update on booking_tokens from site_public;
 revoke execute on function issue_manage_token(uuid, bytea, uuid) from site_public;
 grant execute on function
-  book_slot_as_guest(bytea, timestamptz, timestamptz, timestamptz, text, bytea, bytea)
+  book_slot_as_guest(uuid, bytea, timestamptz, timestamptz, timestamptz, text, bytea, bytea, text)
   to site_public;
 grant execute on function find_booking_token(bytea) to site_public;
 grant execute on function lock_booking_token(bytea) to site_public;

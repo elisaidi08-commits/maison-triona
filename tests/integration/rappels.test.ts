@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import sodium from 'libsodium-wrappers-sumo'
+import pg from 'pg'
+
+import { bookSlot, createBookingLink } from '../../src/lib/booking/bookings.ts'
+import {
+  openBookingContact,
+  openLinkEmail,
+  sealBookingContact,
+  sealLinkEmail,
+} from '../../src/lib/booking/contact.ts'
+import { planReminders } from '../../src/lib/booking/reminders.ts'
+import { deriveManageToken, generateToken } from '../../src/lib/booking/tokens.ts'
+import {
+  addDays,
+  isoWeekday,
+  zonedParts,
+  zonedTimeToUtc,
+} from '../../src/lib/booking/zoned-time.ts'
+import { migrate } from '../../src/lib/db/migrate.ts'
+import { createMemoryKey } from '../../src/lib/kms/memory.ts'
+import { sealBooking } from '../../src/lib/vault/seal.ts'
+import {
+  applyRoles,
+  coffrePool,
+  envoiPool,
+  insererHorsGardes,
+  resetDatabase,
+  TEST_DATABASE_URL,
+  testPool,
+} from './helpers.ts'
+
+// Rappels et SMS (story 3.12, migration 0015) : coordonnées chiffrées par la clé serveur (double
+// local des tests), droits par rôle, réservation par la fonction remplacée, messages programmés,
+// effacement par la conservation. Aucune donnée réelle.
+
+const MIGRATIONS = fileURLToPath(new URL('../../db/migrations', import.meta.url))
+const FUSEAU = 'Europe/Brussels'
+const MINUTE = 60_000
+const CAT = 'cat-rappels@exemple.test'
+const SECRET = 'secret-factice-des-tests-de-rappels-0123456'
+const AUJOURDHUI = zonedParts(new Date(), FUSEAU).date
+const LUNDI = addDays(AUJOURDHUI, 7 + ((8 - isoWeekday(AUJOURDHUI)) % 7))
+const MARDI = addDays(LUNDI, 1)
+const MAINTENANT = zonedTimeToUtc(LUNDI, '09:00', FUSEAU)
+const MARDI_1030 = zonedTimeToUtc(MARDI, '10:30', FUSEAU)
+const PRIVACY = '2026-11-18'
+const REFUS = { code: '42501' }
+const CONTROLE = { code: '23514' }
+const CONTACT = {
+  email: 'personne-factice@exemple.test',
+  phone: '+32470000000',
+  locale: 'fr' as const,
+}
+
+const admin = testPool()
+const coffre = coffrePool()
+const envoi = envoiPool()
+const site = new pg.Pool({
+  connectionString: TEST_DATABASE_URL,
+  options: '-c role=site_public',
+  max: 4,
+})
+const cle = createMemoryKey()
+let clePublique: string
+
+async function reserverAvecRappels(sms: boolean) {
+  const acces = (await createBookingLink(coffre, CAT, MAINTENANT)).token
+  const bookingId = randomUUID()
+  const contactKms = await sealBookingContact(cle, bookingId, {
+    ...CONTACT,
+    phone: sms ? CONTACT.phone : null,
+  })
+  const resultat = await bookSlot(site, {
+    token: acces,
+    manageToken: deriveManageToken(acces, SECRET),
+    start: MARDI_1030,
+    sealed: await sealBooking(
+      { nom: 'Nom Factice', telephone: '+32 470 00 00 00', langue: 'fr', sms, origine: null },
+      clePublique,
+    ),
+    privacyVersion: PRIVACY,
+    now: MAINTENANT,
+    bookingId,
+    contactKms,
+    reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms }),
+  })
+  assert.equal(resultat.status, 'booked')
+  return { bookingId, acces }
+}
+
+describe('rappels et SMS (3.12, migration 0015)', () => {
+  before(async () => {
+    await sodium.ready
+    clePublique = sodium.to_base64(
+      sodium.crypto_box_keypair().publicKey,
+      sodium.base64_variants.ORIGINAL,
+    )
+    await resetDatabase(admin)
+    await migrate(admin, MIGRATIONS)
+    await applyRoles(admin)
+  })
+  beforeEach(async () => {
+    await admin.query('DELETE FROM outbox')
+    await admin.query('DELETE FROM bookings')
+    await admin.query('DELETE FROM booking_tokens')
+    await admin.query('UPDATE booking_settings SET daily_cap = 4, min_notice_minutes = 1440')
+    await admin.query("UPDATE availability_exceptions SET active = false WHERE kind = 'holiday'")
+  })
+  after(async () => {
+    await site.end()
+    await envoi.end()
+    await coffre.end()
+    await admin.end()
+  })
+
+  it('la réservation écrit les coordonnées chiffrées et programme les rappels, séquence 0', async () => {
+    const { bookingId } = await reserverAvecRappels(true)
+    const { rows } = await envoi.query('SELECT contact_kms FROM bookings WHERE id = $1', [
+      bookingId,
+    ])
+    assert.deepEqual(await openBookingContact(cle, bookingId, rows[0].contact_kms), CONTACT)
+    const { rows: messages } = await admin.query(
+      'SELECT template, booking_id, booking_sequence, next_attempt_at FROM outbox ORDER BY next_attempt_at',
+    )
+    assert.deepEqual(
+      messages.map((m) => m.template),
+      ['booking_sms_confirmation', 'booking_reminder_email', 'booking_sms_reminder'],
+    )
+    assert.ok(messages.every((m) => m.booking_id === bookingId && m.booking_sequence === 0))
+  })
+
+  it('sans coordonnées chiffrées : l’appel est réservé, aucun rappel', async () => {
+    const acces = (await createBookingLink(coffre, CAT, MAINTENANT)).token
+    const resultat = await bookSlot(site, {
+      token: acces,
+      manageToken: deriveManageToken(acces, SECRET),
+      start: MARDI_1030,
+      sealed: await sealBooking(
+        {
+          nom: 'Nom Factice',
+          telephone: '+32 470 00 00 00',
+          langue: 'fr',
+          sms: false,
+          origine: null,
+        },
+        clePublique,
+      ),
+      privacyVersion: PRIVACY,
+      now: MAINTENANT,
+      reminders: planReminders({ startsAt: MARDI_1030, now: MAINTENANT, sms: false }),
+    })
+    assert.equal(resultat.status, 'booked')
+    const { rows } = await admin.query('SELECT count(*)::int AS n FROM outbox')
+    assert.equal(rows[0].n, 0)
+  })
+
+  it('droits : seul le rôle envoi lit les coordonnées chiffrées', async () => {
+    await reserverAvecRappels(false)
+    await assert.rejects(site.query('SELECT contact_kms FROM bookings'), REFUS)
+    await assert.rejects(coffre.query('SELECT contact_kms FROM bookings'), REFUS)
+    await assert.rejects(coffre.query('SELECT * FROM bookings'), REFUS)
+    await coffre.query('SELECT id, status, sequence, sealed FROM bookings')
+    await envoi.query('SELECT id, status, starts_at, sequence, contact_kms FROM bookings')
+    await assert.rejects(site.query('SELECT email_kms FROM booking_tokens'), REFUS)
+    await assert.rejects(coffre.query('SELECT email_kms FROM booking_tokens'), REFUS)
+    await assert.rejects(site.query('UPDATE bookings SET contact_kms = NULL'), REFUS)
+  })
+
+  it('l’adresse d’un lien : écrite par le site, relue par envoi seulement, effacée à la réservation', async () => {
+    const lien = generateToken()
+    const id = randomUUID()
+    const emailKms = await sealLinkEmail(cle, id, CONTACT.email)
+    await site.query(
+      `INSERT INTO booking_tokens (id, token_hash, email_hmac, expires_at, email_kms)
+       VALUES ($1, $2, $3, now() + interval '48 hours', $4)`,
+      [id, lien.hash, Buffer.alloc(32, 1), emailKms],
+    )
+    await assert.rejects(site.query('SELECT * FROM link_email_kms($1)', [lien.hash]), REFUS)
+    await assert.rejects(coffre.query('SELECT * FROM link_email_kms($1)', [lien.hash]), REFUS)
+    const { rows } = await envoi.query('SELECT id, email_kms FROM link_email_kms($1)', [lien.hash])
+    assert.equal(rows[0].id, id)
+    assert.equal(await openLinkEmail(cle, id, rows[0].email_kms), CONTACT.email)
+    // Un lien inconnu : rien.
+    const { rows: vide } = await envoi.query('SELECT * FROM link_email_kms($1)', [
+      generateToken().hash,
+    ])
+    assert.equal(vide.length, 0)
+  })
+
+  it('la boîte d’envoi refuse un message d’appel sans appel, et un appel sur un autre gabarit', async () => {
+    await assert.rejects(
+      admin.query(
+        "INSERT INTO outbox (id, template, booking_sequence) VALUES ($1, 'booking_reminder_email', 0)",
+        [randomUUID()],
+      ),
+      CONTROLE,
+    )
+    await assert.rejects(
+      admin.query(
+        "INSERT INTO outbox (id, template, request_id, booking_id, booking_sequence) VALUES ($1, 'request_notification', $2, $3, 0)",
+        [randomUUID(), randomUUID(), randomUUID()],
+      ),
+      CONTROLE,
+    )
+    // Le site public n'écrit pas l'heure d'un message en direct ; la fonction refuse un appel
+    // inconnu, une séquence dépassée ou une heure après le début de l'appel.
+    await assert.rejects(
+      site.query(
+        "INSERT INTO outbox (id, template, booking_id, booking_sequence, next_attempt_at) VALUES ($1, 'booking_sms_reminder', $2, 0, now())",
+        [randomUUID(), randomUUID()],
+      ),
+      REFUS,
+    )
+    const { bookingId } = await reserverAvecRappels(false)
+    const programmer = (sequence: number, heure: Date, appelId = bookingId) =>
+      site.query('SELECT enqueue_booking_message($1, $2, $3, $4, $5)', [
+        randomUUID(),
+        'booking_reminder_email',
+        appelId,
+        sequence,
+        heure,
+      ])
+    await assert.rejects(programmer(0, MAINTENANT, randomUUID()), CONTROLE)
+    await assert.rejects(programmer(1, MAINTENANT), CONTROLE)
+    await assert.rejects(programmer(0, new Date(MARDI_1030.getTime() + MINUTE)), CONTROLE)
+    await programmer(0, MAINTENANT)
+    await assert.rejects(site.query('SELECT * FROM outbox'), REFUS)
+  })
+
+  it('la conservation efface les coordonnées sans les lire (D78 pour un appel annulé)', async () => {
+    const maintenant = new Date()
+    const poser = async (fin: Date, statut: string) => {
+      const id = randomUUID()
+      const debut = new Date(fin.getTime() - 30 * MINUTE)
+      await insererHorsGardes(
+        admin,
+        `INSERT INTO bookings (id, starts_at, ends_at, slot, privacy_version, retention_until, sealed, status, contact_kms)
+         VALUES ($1, $2, $3, tstzrange($2, $3), 'v', $3::timestamptz + interval '1 year', $4, $5, 'Y2lwaGVy')`,
+        [id, debut, fin, statut.startsWith('cancelled') ? null : Buffer.alloc(2096, 2), statut],
+      )
+      return id
+    }
+    const annuleFini = await poser(
+      new Date(maintenant.getTime() - 5 * MINUTE),
+      'cancelled_by_guest',
+    )
+    const tenuHier = await poser(new Date(maintenant.getTime() - 25 * 60 * MINUTE), 'done')
+    const tenuRecent = await poser(new Date(maintenant.getTime() - 2 * 60 * MINUTE), 'done')
+    const avenir = await poser(new Date(maintenant.getTime() + 2 * 60 * MINUTE), 'confirmed')
+
+    const { rows } = await coffre.query('SELECT * FROM erase_expired_contacts($1)', [maintenant])
+    assert.equal(rows[0].contacts, 2)
+    const { rows: restes } = await envoi.query(
+      'SELECT id, contact_kms IS NOT NULL AS garde FROM bookings',
+    )
+    const garde = Object.fromEntries(restes.map((r) => [r.id, r.garde]))
+    assert.deepEqual(
+      [garde[annuleFini], garde[tenuHier], garde[tenuRecent], garde[avenir]],
+      [false, false, true, true],
+    )
+    await assert.rejects(site.query('SELECT * FROM erase_expired_contacts(now())'), REFUS)
+  })
+})
