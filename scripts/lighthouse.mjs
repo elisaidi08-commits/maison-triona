@@ -3,6 +3,10 @@
 //   npm run lighthouse                                (toutes les pages de PAGES)
 //   npm run lighthouse -- /fr /fr/demo                (pages choisies)
 // Seuils : Performance, Accessibilité, SEO ≥ 95 (docs/architecture.md §8). Code de sortie 1 sinon.
+// Colonne « avantLcp » : octets transférés par les requêtes finies avant le LCP observé (budget
+// ≤ 320 Ko mobile, ≤ 360 Ko desktop, docs/architecture.md §8). Mesure observée sans ralentissement
+// réseau : sur un serveur local, tout arrive vite, donc c'est une borne haute (des scripts chargés
+// en asynchrone sont comptés). Tableau complet : .lighthouse/resume.json.
 // Chrome : le Chromium de Playwright (`npx playwright install chromium`), aucun autre navigateur requis.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -58,6 +62,13 @@ try {
       const { lhr } = result
       const score = (id) => Math.round((lhr.categories[id]?.score ?? 0) * 100)
       const metric = (id) => lhr.audits[id]?.displayValue ?? '—'
+      const observedLcp = lhr.audits.metrics?.details?.items?.[0]?.observedLargestContentfulPaint
+      const requests = lhr.audits['network-requests']?.details?.items ?? []
+      const beforeLcp = Number.isFinite(observedLcp)
+        ? requests
+            .filter((request) => (request.networkEndTime ?? Infinity) <= observedLcp)
+            .reduce((total, request) => total + (request.transferSize ?? 0), 0)
+        : NaN
       const row = {
         page: path,
         form,
@@ -68,6 +79,7 @@ try {
         lcp: metric('largest-contentful-paint'),
         cls: metric('cumulative-layout-shift'),
         tbt: metric('total-blocking-time'),
+        avantLcp: Number.isFinite(beforeLcp) ? `${Math.round(beforeLcp / 1024)} Ko` : '—',
       }
       rows.push(row)
       if (GATED.some((id) => score(id) < THRESHOLD)) failed = true
@@ -80,6 +92,7 @@ try {
 }
 
 console.table(rows)
+writeFileSync(join(outDir, 'resume.json'), `${JSON.stringify(rows, null, 2)}\n`)
 if (!INDEXABLE) {
   console.log(
     'Audit « is-crawlable » écarté : noindex voulu tant que SITE_INDEXABLE ne vaut pas « true ».',
