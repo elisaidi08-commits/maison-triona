@@ -439,7 +439,7 @@
         "id": "hosting",
         "title": "Hosting",
         "paragraphs": [
-          "This site is hosted by Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, United States."
+          "This site is hosted by Netlify, Inc., [TO BE CONFIRMED: Netlify postal address], United States."
         ]
       },
       {
@@ -553,7 +553,7 @@
           "So that we can sort enquiries, a few details remain readable in the vault: the service, the country, the language, the urgency, the source and the dates.",
           "Only two people can read the encrypted content: the founder of the house and the person in charge of the technical upkeep of the site. Every login requires two-factor authentication; every reading, export or deletion is recorded in a log.",
           "The message that tells us a new enquiry has arrived contains nothing of your enquiry: only its date and a link to the vault.",
-          "Our technical logs keep nothing you write: only an identifier and the outcome of the submission. As for any website, our host records the address of the pages visited, the date, your IP address and your browser, for one day.",
+          "Our technical logs keep nothing you write: only an identifier and the outcome of the submission. As for any website, our host records the address of the pages visited, the date, your IP address and your browser, for at least one day [TO BE CONFIRMED: Netlify retention].",
           "To block abusive submissions, we keep for 24 hours at most a fingerprint of your IP address, computed with a key changed every day, and a fingerprint of your email address, if you give it."
         ]
       },
@@ -587,8 +587,8 @@
         ],
         "facts": [
           {
-            "term": "Vercel Inc. (United States)",
-            "value": "Hosting of the site. The functions that receive your enquiry run in Paris."
+            "term": "Netlify, Inc. (United States)",
+            "value": "Hosting of the site. The functions that receive your enquiry run in the United States."
           },
           {
             "term": "Scaleway SAS (France)",
@@ -612,7 +612,7 @@
         "id": "transfers",
         "title": "Outside the European Union",
         "paragraphs": [
-          "Vercel and Upstash are American companies: even when processed on European servers, data may be accessible from the United States."
+          "Netlify and Upstash are American companies. Netlify’s functions run in the United States; Upstash’s data, processed on European servers, may be accessible from the United States."
         ]
       },
       {
@@ -622,7 +622,7 @@
           "Your enquiry: for as long as we are in touch, then it is erased. You may ask us to erase it sooner.",
           "Your call: the same length of time as an enquiry. Personal links are erased two days after they expire, or after the call they were used to arrange.",
           "Backups: an erased enquiry may remain there for 7 days before it disappears; its content stays encrypted.",
-          "Our host’s logs: one day.",
+          "Our host’s logs: at least one day [TO BE CONFIRMED: Netlify retention].",
           "Protection against abusive submissions: 24 hours at most.",
           "Email sending logs: [À CONFIRMER selon le fournisseur]",
           "The vault access log: [À DÉFINIR]",
@@ -651,7 +651,7 @@
           "No system is perfect. Here are the limits we know of, and would rather tell you about:"
         ],
         "items": [
-          "Our host, Vercel, is an American company. Your enquiry passes through its servers in readable form until it is encrypted; we do not store it there. Like any American company, Vercel may be required by American law to hand over data, even data processed in Europe.",
+          "Our host, Netlify, is an American company, and the servers that receive your enquiry are in the United States. Your enquiry passes through them in readable form until it is encrypted; we do not store it there. Like any American company, Netlify may be required by American law to hand over data.",
           "An erased enquiry remains in the backups for up to 7 days; its content stays encrypted.",
           "The personal booking link appears in our host’s logs. It is only valid for 48 hours; once the call is arranged, it only serves to see the confirmation again, until the call.",
           "This link is sent to the address entered to receive it, and we cannot check that it is yours. If it reaches you without your having asked for it, simply ignore it: it expires on its own after 48 hours."

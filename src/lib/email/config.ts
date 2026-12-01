@@ -4,6 +4,7 @@
 // valeur (aucun secret, aucune adresse dans un message ni dans un journal).
 // Imports relatifs seulement : testé par node --test.
 import { z } from 'zod'
+import { estProduction } from '../deploiement.ts'
 
 export interface Mailbox {
   email: string
@@ -62,7 +63,7 @@ function parseSiteUrl(value: string, env: Record<string, string | undefined>): s
     throw new Error('SITE_URL invalide')
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('SITE_URL invalide')
-  if (env.VERCEL_ENV === 'production' && url.protocol !== 'https:') {
+  if (estProduction(env) && url.protocol !== 'https:') {
     throw new Error('SITE_URL doit être en https en production')
   }
   return url.origin

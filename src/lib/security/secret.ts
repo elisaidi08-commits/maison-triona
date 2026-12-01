@@ -1,6 +1,6 @@
 /**
  * Secret du formulaire (`FORM_SIGNING_SECRET`) : signe l'horodatage et sale les empreintes.
- * - Sur tout déploiement Vercel (`VERCEL_ENV` présent : production, aperçu public D62, branches),
+ * - Sur tout déploiement (production, aperçu, branches : `estDeploye`, src/lib/deploiement.ts),
  *   il est obligatoire (32 caractères au moins) ; sans lui, aucun repli : `null`, et le formulaire
  *   reste fermé (aucun jeton délivré, l'envoi répond « ouvrira bientôt »).
  * - Hors Vercel et hors production (`next dev`, tests unitaires), un repli de développement permet de
@@ -14,11 +14,13 @@
 const REPLI_DEVELOPPEMENT = 'maison-triona-repli-de-developpement-jamais-deploye'
 const LONGUEUR_MINIMUM = 32
 
+import { estDeploye } from '../deploiement.ts'
+
 type Environnement = Record<string, string | undefined>
 
 export function secretFormulaire(env: Environnement = process.env): string | null {
   const secret = env.FORM_SIGNING_SECRET?.trim()
   if (secret && secret.length >= LONGUEUR_MINIMUM) return secret
-  if (env.VERCEL_ENV || env.NODE_ENV === 'production') return null
+  if (estDeploye(env) || env.NODE_ENV === 'production') return null
   return secret || REPLI_DEVELOPPEMENT
 }

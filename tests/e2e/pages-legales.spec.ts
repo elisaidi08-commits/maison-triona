@@ -57,7 +57,7 @@ test('les mentions légales citent l’hébergeur et la mention des images cré�
   page,
 }) => {
   await page.goto('/fr/mentions-legales')
-  await expect(page.locator('#hebergement')).toContainText('Vercel Inc.')
+  await expect(page.locator('#hebergement')).toContainText('Netlify, Inc.')
   await expect(page.locator('#images')).toContainText('intelligence artificielle')
 })
 
