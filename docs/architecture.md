@@ -406,12 +406,12 @@ Stratégie, étude et faits datés : `docs/seo-strategy.md` (§G pour le techniq
 
 | Poste | Budget | Moyen |
 |---|---|---|
-| Lighthouse Perf / A11y / SEO | **≥ 95** mobile et desktop, vidéo comprise | Lighthouse 13 en CI sur chaque préproduction |
-| LCP | ≤ 2,0 s (Lighthouse mobile) ; perçu < 1,5 s en 4G réelle | Poster hero préchargé, AVIF, pas d'animation d'opacité sur le LCP |
+| Lighthouse Perf / A11y / SEO | **≥ 95** mobile et desktop, vidéo comprise ; **SEO non exigé** sur les pages personnelles à jeton, en `noindex` (`/contact/appel/…`, D82) | Lighthouse 13 en CI sur chaque préproduction |
+| LCP | ≤ 2,5 s (Lighthouse mobile, seuil « bon » de Google, D82) ; visé ≤ 2,0 s sur les pages de texte ; perçu < 1,5 s en 4G réelle | Poster hero préchargé, AVIF, pas d'animation d'opacité sur le LCP |
 | **INP** | ≤ 200 ms (seuil « bon » de Google), visé < 100 ms | Formulaire en étapes léger, aucun calcul lourd au changement d'étape |
 | CLS | 0 | `aspect-ratio` réservé, polices avec métriques de repli ajustées, hauteur des étapes stable |
 | TBT | < 150 ms | Server Components, Client Components minimaux |
-| JS initial | ≤ 100 ko gzip | Pas de bibliothèque d'UI, Motion en `LazyMotion` ; libsodium **uniquement** dans `/coffre`, jamais dans le site public |
+| JS initial | ≤ 100 ko gzip **hors cadre** (Next.js 16 et React 19 pèsent à eux seuls ≈ 120 ko, D82) | Pas de bibliothèque d'UI, Motion en `LazyMotion` ; libsodium **uniquement** dans `/coffre`, jamais dans le site public |
 | CSS | ≤ 25 ko | Tailwind v4 sans palette par défaut |
 | Polices | 2 fichiers préchargés, ≤ 80 ko | `next/font`, sous-ensemble latin (sauf Satoshi, voir licence) |
 | Avant LCP | ≤ 320 ko mobile, ≤ 360 ko desktop | `docs/media-pipeline.md` §7 |

@@ -42,6 +42,10 @@ const PAGES = [
   '/fr/demo',
   '/en/demo',
   '/fr/adresse-inconnue',
+  // Lien de réservation qui ne vaut plus (sans base, tout lien est refusé ; story 5.3).
+  `/fr/contact/appel/${'A'.repeat(43)}`,
+  `/en/contact/appel/${'A'.repeat(43)}`,
+  `/fr/contact/appel/gerer/${'A'.repeat(43)}`,
 ]
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 

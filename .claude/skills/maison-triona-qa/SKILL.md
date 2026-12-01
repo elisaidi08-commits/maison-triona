@@ -33,8 +33,8 @@ Une case non cochée = story **non terminée**. Seuils : `docs/architecture.md` 
 - [ ] PDF : texte réel, langue, titres et signets ; contrôle PAC ou veraPDF consigné.
 
 ## 3. Performance (build de production, jamais `npm run dev`)
-- [ ] Lighthouse **mobile et desktop** ≥ 95 en Performance, Accessibilité, SEO.
-- [ ] LCP ≤ 2,0 s (mobile), CLS = 0, TBT < 150 ms, INP ≤ 200 ms (changement d'étape du formulaire compris).
+- [ ] Lighthouse **mobile et desktop** ≥ 95 en Performance, Accessibilité, SEO (SEO non exigé sur les pages personnelles à jeton en `noindex`, D82).
+- [ ] LCP ≤ 2,5 s (mobile, D82 ; visé ≤ 2,0 s sur les pages de texte), CLS = 0, TBT < 150 ms, INP ≤ 200 ms (changement d'étape du formulaire compris).
 - [ ] Avant LCP : ≤ 320 Ko mobile, ≤ 360 Ko desktop ; 2 polices préchargées au plus.
 - [ ] Image LCP non animée, préchargée, AVIF ; vidéo absente sur mobile.
 - [ ] libsodium et le code du coffre absents du JavaScript du site public.
