@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -37,13 +37,14 @@ const site = new pg.Pool({
 
 const octets = (taille: number, valeur = 7) => Buffer.alloc(taille, valeur)
 
-// Jeton factice (empreinte de 32 octets), créé maintenant, valable 48 heures.
+// Jeton factice (empreinte aléatoire de 32 octets : un octet répété au hasard entrait en collision
+// avec les empreintes fixes du test, CI du 01/12/2026), créé maintenant, valable 48 heures.
 async function jeton(options: { hmac?: Buffer | null } = {}): Promise<string> {
   const id = randomUUID()
   await admin.query(
     `INSERT INTO booking_tokens (id, token_hash, purpose, email_hmac, created_at, expires_at)
      VALUES ($1, $2, 'access', $3, now(), now() + interval '48 hours')`,
-    [id, octets(32, Math.floor(Math.random() * 255)), options.hmac ?? null],
+    [id, randomBytes(32), options.hmac ?? null],
   )
   return id
 }
