@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { smsPropose } from '../../src/lib/booking/options.ts'
+import { smsACat, smsPropose } from '../../src/lib/booking/options.ts'
 
 // Case SMS de la réservation (stories 3.10 et 3.12) : proposée seulement si l'option est ouverte et
 // si le SMS et la clé serveur sont configurés.
@@ -33,5 +33,16 @@ describe('option SMS de la réservation', () => {
       smsPropose({ ...ENVOI, KMS_KEY_ID: 'pas-un-uuid', BOOKING_SMS_OPT_IN: 'true' }),
       false,
     )
+  })
+})
+
+describe('SMS à Cat (options de la 3.13, D84)', () => {
+  it('n’est programmé qu’avec la configuration SMS et un numéro de Cat valide', () => {
+    const sms = { SEVEN_API_KEY: 'cle-factice', SMS_SENDER: 'Triona' }
+    assert.equal(smsACat({}), false)
+    assert.equal(smsACat(sms), false)
+    assert.equal(smsACat({ CAT_SMS_TO: '+32499000000' }), false)
+    assert.equal(smsACat({ ...sms, CAT_SMS_TO: '0499 00 00 00' }), false)
+    assert.equal(smsACat({ ...sms, CAT_SMS_TO: '+32499000000' }), true)
   })
 })

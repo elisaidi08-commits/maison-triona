@@ -6,12 +6,23 @@
 // enregistré. Une configuration invalide masque aussi la case.
 // Imports relatifs seulement : testé par node --test.
 import { readKmsConfig } from '../kms/config.ts'
-import { readSmsConfig } from '../sms/config.ts'
+import { readCatSmsTo, readSmsConfig } from '../sms/config.ts'
 
 export function smsPropose(env: Record<string, string | undefined> = process.env): boolean {
   if (env.BOOKING_SMS_OPT_IN?.trim() !== 'true') return false
   try {
     return readSmsConfig(env) !== null && readKmsConfig(env) !== null
+  } catch {
+    return false
+  }
+}
+
+// SMS à Cat à chaque nouvel appel (options de la 3.13, D84) : programmé à la réservation seulement si
+// l'envoi est possible (configuration SMS complète et numéro de Cat valide). Sinon, rien n'entre dans
+// la boîte d'envoi : pas d'abandon « sms_disabled » à chaque réservation.
+export function smsACat(env: Record<string, string | undefined> = process.env): boolean {
+  try {
+    return readSmsConfig(env) !== null && readCatSmsTo(env) !== null
   } catch {
     return false
   }
