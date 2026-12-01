@@ -39,6 +39,8 @@ export type ResultatLimite =
 
 export type ResultatUnique = Commun | { statut: 'nouveau' } | { statut: 'deja-vu' }
 
+import { estDeploye } from './deploiement.ts'
+
 type Environnement = Record<string, string | undefined>
 
 export type Options = {
@@ -57,7 +59,7 @@ async function executer(
 ): Promise<Execution> {
   const url = env.UPSTASH_REDIS_REST_URL?.trim().replace(/\/+$/, '')
   const jeton = env.UPSTASH_REDIS_REST_TOKEN?.trim()
-  if (!url || !jeton) return { statut: 'inactif', configManquante: Boolean(env.VERCEL_ENV) }
+  if (!url || !jeton) return { statut: 'inactif', configManquante: estDeploye(env) }
 
   let reponse: Response
   try {

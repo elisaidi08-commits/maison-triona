@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
 import { routing } from './i18n/routing'
+import { estDeploye } from './lib/deploiement'
 import {
   cheminDemandeMalForme,
   creerNonce,
@@ -19,13 +20,20 @@ import {
 
 const intl = createMiddleware(routing)
 const dev = process.env.NODE_ENV === 'development'
-const deploye = Boolean(process.env.VERCEL_ENV)
+// `upgrade-insecure-requests` : sur tout déploiement, et dès que la page est servie en https (repli
+// si l'environnement n'est pas lisible dans la fonction du proxy). Jamais sur `next start` en http.
+const deploye = estDeploye()
 
 export default function proxy(request: NextRequest) {
   if (!estCheminCoffre(request.nextUrl.pathname)) return intl(request)
 
   const chemin = request.nextUrl.pathname
-  const csp = cspCoffre(creerNonce(), { dev, deploye, wasm: estCheminLecture(chemin) })
+  const https = request.nextUrl.protocol === 'https:'
+  const csp = cspCoffre(creerNonce(), {
+    dev,
+    deploye: deploye || https,
+    wasm: estCheminLecture(chemin),
+  })
   const entetes = new Headers(request.headers)
   entetes.set('Content-Security-Policy', csp)
   // Adresse de demande mal formée (story 3.2 D) : un vrai 404, décidé ici, avant tout rendu (avec

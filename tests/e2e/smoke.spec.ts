@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { estProduction } from '../../src/lib/deploiement'
 
 // Socle : redirection vers /fr, aucune requête tierce, aucun cookie, noindex hors production.
 test('/ mène à /fr, sans requête tierce ni cookie', async ({ page, context, baseURL }) => {
@@ -55,7 +56,7 @@ test('la 404 se lit sans JavaScript', async ({ request }) => {
 })
 
 test('hors production, chaque réponse porte X-Robots-Tag noindex', async ({ request }) => {
-  test.skip(process.env.VERCEL_ENV === 'production', 'production')
+  test.skip(estProduction(), 'production')
   for (const path of ['/fr', '/en/the-house', '/fr/demo']) {
     const response = await request.get(path)
     expect(response.headers()['x-robots-tag']).toContain('noindex')

@@ -443,7 +443,7 @@
         "id": "hebergement",
         "title": "L’hébergement",
         "paragraphs": [
-          "Le site est hébergé par Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis."
+          "Le site est hébergé par Netlify, Inc., [À CONFIRMER : adresse postale de Netlify], États-Unis."
         ]
       },
       {
@@ -559,7 +559,7 @@
           "Pour que nous puissions trier les demandes, quelques informations restent lisibles dans le coffre : le service, le pays, la langue, l’urgence, la provenance et les dates.",
           "Seules deux personnes peuvent lire le contenu chiffré : la fondatrice de la maison et la personne chargée de la maintenance technique du site. Chaque connexion exige une double authentification ; chaque lecture, export ou suppression laisse une trace dans un journal.",
           "Le message qui nous prévient d’une nouvelle demande ne contient rien de votre demande : seulement sa date et un lien vers le coffre.",
-          "Nos journaux techniques ne gardent rien de ce que vous écrivez : seulement un identifiant et le résultat de l’envoi. Comme pour tout site, notre hébergeur enregistre l’adresse des pages consultées, la date, votre adresse IP et votre navigateur, pendant un jour.",
+          "Nos journaux techniques ne gardent rien de ce que vous écrivez : seulement un identifiant et le résultat de l’envoi. Comme pour tout site, notre hébergeur enregistre l’adresse des pages consultées, la date, votre adresse IP et votre navigateur, pendant au moins un jour [À CONFIRMER : durée chez Netlify].",
           "Pour bloquer les envois abusifs, nous gardons au plus 24 heures une empreinte de votre adresse IP, calculée avec une clé changée chaque jour, et une empreinte de votre adresse e‑mail, si vous l’indiquez."
         ]
       },
@@ -593,8 +593,8 @@
         ],
         "facts": [
           {
-            "term": "Vercel Inc. (États-Unis)",
-            "value": "Hébergement du site. Les fonctions qui reçoivent votre demande s’exécutent à Paris."
+            "term": "Netlify, Inc. (États-Unis)",
+            "value": "Hébergement du site. Les fonctions qui reçoivent votre demande s’exécutent aux États-Unis."
           },
           {
             "term": "Scaleway SAS (France)",
@@ -618,7 +618,7 @@
         "id": "transferts",
         "title": "Hors de l’Union européenne",
         "paragraphs": [
-          "Vercel et Upstash sont des sociétés américaines : même traitées sur des serveurs européens, les données peuvent être accessibles depuis les États-Unis."
+          "Netlify et Upstash sont des sociétés américaines. Les fonctions de Netlify s’exécutent aux États-Unis ; les données d’Upstash, traitées sur des serveurs européens, peuvent être accessibles depuis les États-Unis."
         ]
       },
       {
@@ -628,7 +628,7 @@
           "Votre demande : le temps de nos échanges, puis elle est effacée. Vous pouvez nous demander de l’effacer plus tôt.",
           "Votre appel : la même durée qu’une demande. Les liens personnels sont effacés deux jours après leur expiration, ou après l’appel qu’ils ont servi à convenir.",
           "Les sauvegardes : une demande effacée peut y subsister 7 jours avant de disparaître ; son contenu y reste chiffré.",
-          "Les journaux de l’hébergeur : un jour.",
+          "Les journaux de l’hébergeur : au moins un jour [À CONFIRMER : durée chez Netlify].",
           "La protection contre les envois abusifs : 24 heures au plus.",
           "Les journaux d’envoi des e‑mails : [À CONFIRMER selon le fournisseur]",
           "Le journal des accès au coffre : [À DÉFINIR]",
@@ -657,7 +657,7 @@
           "Aucun système n’est parfait. Voici les limites que nous connaissons, et que nous préférons vous dire :"
         ],
         "items": [
-          "Notre hébergeur, Vercel, est une société américaine. Votre demande traverse ses serveurs en clair, le temps d’être chiffrée ; nous ne l’y enregistrons pas. Comme toute société américaine, Vercel peut être tenu par le droit américain de communiquer des données, même traitées en Europe.",
+          "Notre hébergeur, Netlify, est une société américaine, et ses serveurs qui reçoivent votre demande sont aux États-Unis. Votre demande les traverse en clair, le temps d’être chiffrée ; nous ne l’y enregistrons pas. Comme toute société américaine, Netlify peut être tenu par le droit américain de communiquer des données.",
           "Une demande effacée subsiste jusqu’à 7 jours dans les sauvegardes ; son contenu y reste chiffré.",
           "Le lien personnel de réservation apparaît dans les journaux de notre hébergeur. Il n’est valable que 48 heures ; une fois l’appel convenu, il ne sert plus qu’à revoir la confirmation, jusqu’à l’appel.",
           "Ce lien part à l’adresse saisie pour le recevoir, sans que nous puissions vérifier qu’elle est la vôtre. S’il vous parvient sans que vous l’ayez demandé, ignorez-le : il expire de lui-même au bout de 48 heures."

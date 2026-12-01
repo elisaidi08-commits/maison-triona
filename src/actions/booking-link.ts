@@ -25,6 +25,7 @@ import {
   signerHorodatage,
   verifierHorodatage,
 } from '@/lib/security/horodatage'
+import { estDeploye } from '@/lib/deploiement'
 import { secretFormulaire } from '@/lib/security/secret'
 import { lireValeursLien, piegeRempli, validerDemandeLien } from '@/lib/validation/booking-link'
 import { vaultPublicKeyFromEnv } from '@/lib/vault/config'
@@ -139,7 +140,7 @@ function reglageLien(): Reglage | null {
   // Jamais sans limitation sur un déploiement : la limite est la seule protection des tiers.
   const upstash =
     process.env.UPSTASH_REDIS_REST_URL?.trim() && process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
-  if (process.env.VERCEL_ENV && !upstash) {
+  if (estDeploye() && !upstash) {
     configurationManquante('upstash')
     return null
   }

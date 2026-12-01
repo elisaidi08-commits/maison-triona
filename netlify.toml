@@ -1,0 +1,20 @@
+# Hébergement Netlify (D83, remplace Vercel). Next.js est pris en charge par l'adaptateur OpenNext de
+# Netlify, sans configuration (docs.netlify.com/build/frameworks/framework-setup-guides/nextjs).
+# Déploiement à la main (`netlify deploy --build --prod`), dépôt Git non relié (comme D35).
+#
+# Variables à poser dans Netlify (jamais ici) : DEPLOY_ENV = « production » en production et
+# « preview » pour les aperçus et les branches (src/lib/deploiement.ts) ; SITE_URL ; et, quand ils
+# seront ouverts, les secrets du coffre, des e-mails et de CRON_SECRET (docs/architecture.md).
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Tâches planifiées (remplacent les `crons` de vercel.json) : netlify/functions/tache-envoi.ts
+# (toutes les 5 minutes) et tache-retention.ts (chaque jour à 03:00 UTC). Elles ne tournent qu'en
+# production.
+[functions]
+  directory = "netlify/functions"

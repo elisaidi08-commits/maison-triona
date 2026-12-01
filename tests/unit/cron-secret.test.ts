@@ -94,6 +94,44 @@ describe('planification (vercel.json)', () => {
   })
 })
 
+describe('planification Netlify (D83)', () => {
+  // Les fonctions planifiées de Netlify reprennent la planification de vercel.json, gardé pour un
+  // retour en arrière : mêmes routes, mêmes horaires (UTC chez les deux hébergeurs).
+  function lire(fichier: string): string {
+    return readFileSync(
+      fileURLToPath(new URL(`../../netlify/functions/${fichier}`, import.meta.url)),
+      'utf8',
+    )
+  }
+  const vercel = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../../vercel.json', import.meta.url)), 'utf8'),
+  ) as { crons: { path: string; schedule: string }[] }
+
+  it('mêmes routes et mêmes horaires que vercel.json', () => {
+    for (const [fichier, nom] of [
+      ['tache-retention.ts', 'retention'],
+      ['tache-envoi.ts', 'envoi'],
+    ] as const) {
+      const source = lire(fichier)
+      const cron = vercel.crons.find((c) => c.path === `/api/cron/${nom}`)
+      assert.ok(cron, nom)
+      assert.ok(source.includes(`schedule: '${cron.schedule}'`), fichier)
+      assert.ok(source.includes(`appelerTache('${nom}')`), fichier)
+    }
+  })
+
+  it('appelle la route avec le secret, sans suivre de redirection', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../../netlify/lib/appeler-tache.ts', import.meta.url)),
+      'utf8',
+    )
+    assert.match(source, /authorization: `Bearer \$\{secret\}`/)
+    assert.match(source, /redirect: 'manual'/)
+    // Jamais le secret dans le journal.
+    assert.doesNotMatch(source, /console\.log\([^)]*secret/)
+  })
+})
+
 describe('garde du build', () => {
   const COFFRE = 'postgres://compte:mot-de-passe@exemple.test:5432/base'
   // Clé d'API TEM factice (story 3.3) : l'envoi des e-mails est configuré dès qu'elle est posée.
@@ -117,6 +155,8 @@ describe('garde du build', () => {
   it('échoue en production quand le coffre est configuré sans CRON_SECRET valable', () => {
     for (const env of [
       { VERCEL_ENV: 'production', COFFRE_DATABASE_URL: COFFRE },
+      { DEPLOY_ENV: 'production', COFFRE_DATABASE_URL: COFFRE },
+      { CONTEXT: 'production', COFFRE_DATABASE_URL: COFFRE },
       { VERCEL_ENV: 'production', COFFRE_DATABASE_URL: COFFRE, CRON_SECRET: '' },
       { VERCEL_ENV: 'production', COFFRE_DATABASE_URL: COFFRE, CRON_SECRET: 'court' },
     ]) {
