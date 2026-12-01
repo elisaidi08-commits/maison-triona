@@ -18,6 +18,15 @@
 
 ---
 
+## Mise à jour du 01/12/2026 (après la fusion de la 3.11, PR n° 94, migration 0014)
+
+La 3.11 a retiré au site public tout droit direct sur `bookings` (lecture par colonnes listées seulement) ; il réserve, déplace et annule par des fonctions `SECURITY DEFINER` (`book_slot_as_guest`, `move_booking_as_guest`, `cancel_booking_as_guest`). Il garde l'insertion de colonnes listées dans `booking_tokens` et `outbox`. Conséquences, qui **priment** sur les tâches 5, 7 et 9 ci-dessous :
+
+1. **Réservation** : `book_slot_as_guest` tire l'identifiant de l'appel en base ; or `contact_kms` est lié à cet identifiant et chiffré **avant** l'appel à la fonction. La migration `0015` **remplace** la fonction par `book_slot_as_guest(p_id uuid, …, p_contact_kms text)` : l'application fournit l'identifiant (`crypto.randomUUID()`) et le texte chiffré. Pas de droit d'écriture de `contact_kms` pour `site_public` hors de cette fonction.
+2. **Déplacement** : `bookings.sequence` (0014) augmente à chaque déplacement. Chaque message d'appel porte `outbox.booking_sequence` ; l'envoi abandonne sans alerte un message dont la séquence n'est plus celle de l'appel (`stale`), et le déplacement (par la personne ou par Cat, `moveBooking`) programme les nouveaux rappels dans sa transaction. Le rôle `coffre` reçoit l'insertion des colonnes de la boîte d'envoi nécessaires (déplacement par Cat).
+3. **Annulation** : rien à écrire dans la transaction ; l'envoi abandonne tout message d'un appel qui n'est plus confirmé (`cancelled`, sans alerte). `contact_kms` est effacé **à la fin du créneau d'origine**, comme le contenu scellé d'un appel annulé (D78), par la tâche de conservation ; un appel tenu, 24 heures après sa fin.
+4. **E-mail du lien (3.9)** : inchangé, `email_kms` s'ajoute à la liste d'insertion de `booking_tokens` (aucune lecture par `site_public`).
+
 ## Avant de commencer
 
 1. **La 3.11 (déplacer et annuler) est fusionnée** dans `main` (session `maison-triona-bd`, migration `0014`). Elle touche `src/lib/booking/*`, `src/actions/booking*.ts` et les pages d'appel, que ce plan modifie aussi. Partir d'un `main` à jour.
