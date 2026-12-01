@@ -556,7 +556,10 @@
           "Par e‑mail : une confirmation, puis un message si l’appel est déplacé ou annulé, par vous ou par la maison, et un rappel la veille à 17 heures (heure de Bruxelles), si l’appel a été convenu avant cette heure-là. Ces e‑mails donnent le jour et l’heure de l’appel et, tant qu’il est à venir, son lien de gestion. Les e‑mails de confirmation, de déplacement et d’annulation contiennent en pièce jointe une invitation pour votre agenda ; elle porte votre adresse e‑mail. Notre fournisseur d’envoi d’e‑mails garde votre adresse et l’objet de chaque message tant que notre domaine d’envoi est actif.",
           "Par SMS, seulement si vous cochez la case prévue, qui ne l’est pas d’avance : une confirmation tout de suite, puis un rappel deux heures avant l’appel. Chaque SMS ne donne que le nom de la maison, l’heure de l’appel et, pour la confirmation, son jour ; il ne contient jamais de lien et renvoie à notre e‑mail pour déplacer ou annuler. Notre fournisseur de SMS, seven, reçoit votre numéro et ce texte."
         ],
-        "after": ["Nos e‑mails et nos SMS ne disent jamais quel service vous intéresse."]
+        "after": [
+          "Nos e‑mails et nos SMS ne disent jamais quel service vous intéresse.",
+          "La maison note l’heure de l’appel dans son propre agenda, sans votre nom ni vos coordonnées."
+        ]
       },
       {
         "id": "protection",

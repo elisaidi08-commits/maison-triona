@@ -37,6 +37,8 @@ const EMPREINTES: Record<string, string> = {
   '2026-12-01.2': 'cf9388017254d6e5d0bd9af085da2f4d85a02069ad2855f914547f391b4ea30d',
   // Limites : recoupement possible dans les statistiques avec peu de visiteurs (risque n° 12, D85).
   '2026-12-01.3': 'bebaa48bef6cc0bf46271ea18e3eb8efdd4849de4f5864f0b377a17637b3f25c',
+  // Appel : la maison note l'heure de l'appel dans son agenda, sans nom ni coordonnées (3.13, D84, D85).
+  '2026-12-01.4': '5aeb0f434dd956be6590fadfb3256e0768f43fd5c2ce02b40193c34ce6f36d2f',
 }
 
 describe('PRIVACY_POLICY_VERSION', () => {
