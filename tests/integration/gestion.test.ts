@@ -146,6 +146,14 @@ async function echeanceGestion(id: string): Promise<string> {
 const deplacer = (gestion: string, start: Date, pool: pg.Pool = site) =>
   moveBookingByToken(pool, { token: gestion, start, now: MAINTENANT })
 
+// Premier créneau de 10 h 30 d'un jour ouvré, au moins `jours` jours après l'heure réelle : un
+// déplacement passe par la semaine type (0017) ; les jours fériés sont décochés avant chaque test.
+function ouvreApres(jours: number): Date {
+  let date = addDays(zonedParts(new Date(), FUSEAU).date, jours)
+  while (isoWeekday(date) > 5) date = addDays(date, 1)
+  return heure(date, '10:30')
+}
+
 // Appel inséré directement autour de l'heure réelle (les déclencheurs comparent au `now()` de la base).
 async function appelReel(minutes: number, statut = 'confirmed'): Promise<string> {
   const id = randomUUID()
@@ -317,7 +325,8 @@ describe('déplacer et annuler un appel (3.11)', () => {
     await assert.rejects(
       admin.query(
         `UPDATE bookings SET starts_at = $2, ends_at = $3, slot = tstzrange($2, $4) WHERE id = $1`,
-        [a.id, heure(MARDI, '16:10'), heure(MARDI, '16:40'), heure(MARDI, '16:55')],
+        // Un créneau de la semaine type (0017) : seul le chevauchement est en cause.
+        [a.id, MARDI_1600, apres(MARDI_1600, 30), apres(MARDI_1600, 45)],
       ),
       { code: '23P01' },
     )
@@ -383,7 +392,7 @@ describe('déplacer et annuler un appel (3.11)', () => {
     const fait = await appelReel(-60, 'done')
     await assert.rejects(vers(fait, dans(4 * 24 * 60)), CONTROLE)
     // Un appel à venir se déplace sous tout rôle (coffre) : séquence et échéance posées par la base.
-    const nouveau = dans(5 * 24 * 60)
+    const nouveau = ouvreApres(5)
     await coffre.query(
       `UPDATE bookings SET starts_at = $2, ends_at = $2::timestamptz + interval '30 minutes',
          slot = tstzrange($2, $2::timestamptz + interval '45 minutes') WHERE id = $1`,
@@ -423,7 +432,7 @@ describe('déplacer et annuler un appel (3.11)', () => {
         `UPDATE bookings SET starts_at = $2, ends_at = $3, slot = tstzrange($2, $4) WHERE id = $1`,
         [id, debut, apres(debut, duree), apres(debut, occupe)],
       )
-    const debut = dans(4 * 24 * 60)
+    const debut = ouvreApres(4)
     // Durée changée, pause démesurée (plage jusqu'en 2100), au-delà de l'horizon (21 jours).
     await assert.rejects(vers(debut, 60, 75), CONTROLE, 'durée')
     await assert.rejects(vers(debut, 30, 30 + 16), CONTROLE, 'pause')
