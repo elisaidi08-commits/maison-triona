@@ -32,6 +32,9 @@ const EMPREINTES: Record<string, string> = {
   '2026-11-20.3': '1f7e60f507840814168a04022465b17bafe25e59ea39617c9ede9eb4c4752191',
   // Changement d'hébergeur (D83) : Netlify au lieu de Vercel, fonctions aux États-Unis.
   '2026-12-01': 'b077d46abf426f307eef1edaf01afefbc2f1308a621ada4b7dd2018b99ba37ae',
+  // Appel (3.11, 3.12, 3.12 C) : adresse gardée chiffrée par la clé serveur, lien de gestion,
+  // e-mails et SMS à la personne (seven), conservation après une annulation (D78, D81), limites.
+  '2026-12-01.2': 'cf9388017254d6e5d0bd9af085da2f4d85a02069ad2855f914547f391b4ea30d',
 }
 
 describe('PRIVACY_POLICY_VERSION', () => {
